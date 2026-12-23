@@ -19,14 +19,14 @@ public class LokalerZugangTests(AnwendungFixture app)
         });
 
     [Fact]
-    public async Task Lokal_oeffnet_sich_die_Haustechnik_ohne_Anmeldung_und_ohne_Temperaturen_Formular()
+    public async Task Lokal_oeffnet_sich_die_Haustechnik_mit_allen_Funktionen_ohne_Anmeldung()
     {
         var antwort = await AnfrageAsync("/haustechnik", LokalerPort);
 
         Assert.Equal(200, antwort.Response.StatusCode);
         var html = await new StreamReader(antwort.Response.Body).ReadToEndAsync();
         Assert.Contains("handler=Start", html);
-        Assert.DoesNotContain("handler=Temperaturen", html);
+        Assert.Contains("handler=Temperaturen", html);
     }
 
     [Fact]

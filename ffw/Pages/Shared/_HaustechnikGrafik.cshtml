@@ -31,13 +31,10 @@
         </div>
     </section>
 
-    <section class="ht-kachel @(Model.Lokal ? null : "ht-klickbar") @(Model.WarmwasserLaedt ? "ht-laedt ht-laedt-wasser" : null)">
-        <h2>Warmwasser @if (!Model.Lokal) { <span class="ht-zahnrad" aria-hidden="true">&#9881;&#xFE0E;</span> }</h2>
-        @if (!Model.Lokal)
-        {
+    <section class="ht-kachel ht-klickbar @(Model.WarmwasserLaedt ? "ht-laedt ht-laedt-wasser" : null)">
+        <h2>Warmwasser <span class="ht-zahnrad" aria-hidden="true">&#9881;&#xFE0E;</span></h2>
         <button type="button" class="ht-flaeche" id="ht-warmwasser-knopf" data-temperaturen aria-haspopup="dialog"
                 aria-label="Warmwasser-Temperaturen einstellen" data-ein="@Model.Zahl("ww-ein")" data-aus="@Model.Zahl("ww-aus")"></button>
-        }
         <div class="ht-inhalt">
             <div class="ht-haupt">
                 <svg viewBox="0 0 32 44" aria-hidden="true"><rect class="ht-pegel" x="4" y="7" width="24" height="34" /><path d="M11 6V2h10v4M3 6h26v36H3z" /><path class="ht-wasser" d="M16 15c4 6 7 9 7 13a7 7 0 0 1-14 0c0-4 3-7 7-13z" /></svg>
