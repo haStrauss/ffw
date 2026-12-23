@@ -106,6 +106,16 @@
         }
     });
 
+    // Vor dem Start nachfragen. Erst der Knopf im Popup schickt den Befehl ab, und zwar nur einmal.
+    const startAbfrage = document.getElementById('ht-start-abfrage');
+    document.getElementById('ht-start').addEventListener('click', ereignis => {
+        ereignis.preventDefault();
+        startAbfrage.showModal();
+    });
+    startAbfrage.querySelector('form').addEventListener('submit', ereignis => {
+        ereignis.submitter.disabled = true;
+    });
+
     // Vom Server mitgeschickter Hinweis (z. B. Warmwasser ist schon warm genug).
     if (hinweis.open) {
         hinweis.close();

@@ -40,7 +40,7 @@
         <partial name="_Warmwasserladung" model="Model.Ladung" />
     </div>
     <form method="post" class="d-flex gap-2">
-        <button type="submit" class="btn btn-danger" asp-page-handler="Start">Warmwasser starten</button>
+        <button type="submit" class="btn btn-danger" id="ht-start" asp-page-handler="Start">Warmwasser starten</button>
         <button type="submit" class="btn btn-outline-secondary" asp-page-handler="Stopp">Anforderung beenden</button>
     </form>
     <button type="button" class="btn btn-link px-0 mt-2" id="ht-signal" hidden>Signalton für „fertig“ einschalten</button>
@@ -86,6 +86,17 @@
         <div class="ht-dialog-knoepfe">
             <button type="button" class="btn btn-outline-secondary" data-schliessen>Abbrechen</button>
             <button type="submit" class="btn btn-danger">Speichern</button>
+        </div>
+    </form>
+</dialog>
+
+<dialog class="ht-dialog" id="ht-start-abfrage" aria-labelledby="ht-start-titel" aria-describedby="ht-start-text">
+    <form method="post" asp-page-handler="Start">
+        <h2 id="ht-start-titel">Warmwasser wirklich starten?</h2>
+        <p id="ht-start-text">Häufiges Ein- und Ausschalten schadet der Wärmepumpe. Starte die Ladung nur, wenn du das warme Wasser wirklich brauchst, und lass sie dann bis zum Ende laufen.</p>
+        <div class="ht-dialog-knoepfe">
+            <button type="button" class="btn btn-outline-secondary" data-schliessen autofocus>Abbrechen</button>
+            <button type="submit" class="btn btn-danger">Ja, starten</button>
         </div>
     </form>
 </dialog>
