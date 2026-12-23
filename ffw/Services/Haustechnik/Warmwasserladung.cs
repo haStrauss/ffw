@@ -38,8 +38,9 @@ public sealed record Warmwasserladung(
 /// <summary>Regeln für die Warmwasser-Temperaturen (Register 1033 und 1034 der IDM).</summary>
 public static class WarmwasserRegeln
 {
-    // Bewusst eng gefasst. Über 60 °C droht Verbrühung.
-    public const int EinMin = 25, EinMax = 55, AusMin = 30, AusMax = 60, Abstand = 2;
+    // Festgelegt sind EinMin, AusMax und Abstand, die beiden anderen Grenzen ergeben sich daraus.
+    public const int EinMin = 30, AusMax = 48, Abstand = 2;
+    public const int EinMax = AusMax - Abstand, AusMin = EinMin + Abstand;
 
     /// <summary>Gibt den Grund zurück, warum die Wärmepumpe nicht laden würde, oder null.</summary>
     public static string? StartHindernis(double temperatur, double einschalt)

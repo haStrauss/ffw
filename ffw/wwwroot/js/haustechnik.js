@@ -71,10 +71,22 @@
     const temperaturen = document.getElementById('ht-temperaturen');
     const hinweis = document.getElementById('ht-hinweis');
 
+    // Meldet den zu kleinen Abstand schon beim Eingeben, der Server prüft ihn beim Speichern noch einmal.
+    function abstandPruefen() {
+        const ein = document.getElementById('ht-ein');
+        const aus = document.getElementById('ht-aus');
+        const abstand = Number(temperaturen.querySelector('form').dataset.abstand);
+        const zuNah = ein.value !== '' && aus.value !== '' && Number(aus.value) - Number(ein.value) < abstand;
+        aus.setCustomValidity(zuNah ? `Die Ausschalttemperatur muss mindestens ${abstand} °C über der Einschalttemperatur liegen.` : '');
+    }
+
+    temperaturen.addEventListener('input', abstandPruefen);
+
     function temperaturenOeffnen() {
         const kachel = document.getElementById('ht-warmwasser-knopf');
         document.getElementById('ht-ein').value = kachel.dataset.ein ?? '';
         document.getElementById('ht-aus').value = kachel.dataset.aus ?? '';
+        abstandPruefen();
         hinweis.close();
         temperaturen.showModal();
     }

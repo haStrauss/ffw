@@ -40,8 +40,11 @@ public class HaustechnikTests
     [Theory]
     [InlineData(37, 42, true)]
     [InlineData(42, 42, false)]
-    [InlineData(10, 42, false)]
-    [InlineData(50, 75, false)]
+    [InlineData(41, 42, false)]
+    [InlineData(30, 32, true)]
+    [InlineData(29, 42, false)]
+    [InlineData(46, 48, true)]
+    [InlineData(40, 49, false)]
     public void Temperaturen_werden_geprueft(int ein, int aus, bool gueltig)
         => Assert.Equal(gueltig, WarmwasserRegeln.EingabeFehler(ein, aus) is null);
 
