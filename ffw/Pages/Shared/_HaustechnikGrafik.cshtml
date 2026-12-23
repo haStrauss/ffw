@@ -9,12 +9,17 @@
     var fuellungText = fuellung.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
 }
 <div class="ht-raster">
-    <section class="ht-kachel">
+    <section class="ht-kachel @(Model.WaermespeicherLaedt ? "ht-laedt" : null)">
         <h2>Status</h2>
         <div class="ht-inhalt">
             <div class="ht-haupt">
-                <svg viewBox="0 0 32 44" aria-hidden="true"><path d="M11 6V2h10v4M3 6h26v36H3z" /><path class="ht-warm" d="M10 34c-3-5 3-7 0-13M16 34c-3-5 3-7 0-13M22 34c-3-5 3-7 0-13" /></svg>
-                <div><span class="ht-name">Wärmespeicher</span><strong>@Model.Temperatur("speicher")</strong></div>
+                <svg viewBox="0 0 32 44" aria-hidden="true"><rect class="ht-pegel" x="4" y="7" width="24" height="34" /><path d="M11 6V2h10v4M3 6h26v36H3z" /><path class="ht-warm" d="M10 34c-3-5 3-7 0-13M16 34c-3-5 3-7 0-13M22 34c-3-5 3-7 0-13" /></svg>
+                <div><span class="ht-name">Wärmespeicher</span><strong>@Model.Temperatur("speicher")</strong>
+                    @if (Model.WaermespeicherLaedt)
+                    {
+                        <span class="ht-laedt-text">wird geladen</span>
+                    }
+                </div>
             </div>
             <dl class="ht-werte">
                 <div><dt>Ansaugluft</dt><dd>@Model.Temperatur("luft")</dd></div>
@@ -25,14 +30,19 @@
         </div>
     </section>
 
-    <section class="ht-kachel ht-klickbar">
+    <section class="ht-kachel ht-klickbar @(Model.WarmwasserLaedt ? "ht-laedt ht-laedt-wasser" : null)">
         <h2>Warmwasser <span class="ht-zahnrad" aria-hidden="true">&#9881;&#xFE0E;</span></h2>
         <button type="button" class="ht-flaeche" id="ht-warmwasser-knopf" data-temperaturen aria-haspopup="dialog"
                 aria-label="Warmwasser-Temperaturen einstellen" data-ein="@Model.Zahl("ww-ein")" data-aus="@Model.Zahl("ww-aus")"></button>
         <div class="ht-inhalt">
             <div class="ht-haupt">
-                <svg viewBox="0 0 32 44" aria-hidden="true"><path d="M11 6V2h10v4M3 6h26v36H3z" /><path class="ht-wasser" d="M16 15c4 6 7 9 7 13a7 7 0 0 1-14 0c0-4 3-7 7-13z" /></svg>
-                <div><span class="ht-name">Zapftemperatur</span><strong>@Model.Temperatur("warmwasser")</strong></div>
+                <svg viewBox="0 0 32 44" aria-hidden="true"><rect class="ht-pegel" x="4" y="7" width="24" height="34" /><path d="M11 6V2h10v4M3 6h26v36H3z" /><path class="ht-wasser" d="M16 15c4 6 7 9 7 13a7 7 0 0 1-14 0c0-4 3-7 7-13z" /></svg>
+                <div><span class="ht-name">Zapftemperatur</span><strong>@Model.Temperatur("warmwasser")</strong>
+                    @if (Model.WarmwasserLaedt)
+                    {
+                        <span class="ht-laedt-text">wird geladen</span>
+                    }
+                </div>
             </div>
             <dl class="ht-werte">
                 <div><dt>Lädt ab</dt><dd>@Model.Grad("ww-ein")</dd></div>

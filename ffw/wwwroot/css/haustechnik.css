@@ -255,3 +255,51 @@
     border-top: 1px solid #dee2e6;
     font-weight: 600;
 }
+
+/* Speicher wird gerade geladen: farbiger Rahmen, Text und ein steigender Pegel im Symbol */
+.ht-laedt {
+    --ht-ladefarbe: var(--ffw-rot);
+    border-color: var(--ht-ladefarbe);
+    box-shadow: 0 0 0 1px var(--ht-ladefarbe);
+}
+
+.ht-laedt-wasser {
+    --ht-ladefarbe: #1f6aa8;
+}
+
+.ht-haupt .ht-pegel {
+    display: none;
+    stroke: none;
+}
+
+.ht-laedt .ht-pegel {
+    display: block;
+    fill: var(--ht-ladefarbe);
+    opacity: .3;
+    transform-box: fill-box;
+    transform-origin: bottom;
+    animation: ht-steigen 2.5s ease-in-out infinite;
+}
+
+.ht-laedt-text {
+    display: inline-block;
+    margin-top: .3rem;
+    padding: .1rem .6rem;
+    font-size: .85rem;
+    font-weight: 600;
+    color: #fff;
+    background: var(--ht-ladefarbe);
+    border-radius: 999px;
+}
+
+@keyframes ht-steigen {
+    from { transform: scaleY(.1); }
+    80%, to { transform: scaleY(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ht-laedt .ht-pegel {
+        animation: none;
+        transform: scaleY(.6);
+    }
+}

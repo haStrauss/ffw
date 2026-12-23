@@ -38,6 +38,11 @@ public class HaustechnikModel(HaustechnikDienst dienst) : PageModel
     public double? Hausverbrauch
         => Zahl("verbrauch") is { } gesamt && Zahl("wp-leistung") is { } waermepumpe ? Math.Max(0, gesamt - waermepumpe) : null;
 
+    /// <summary>Die Wärmepumpe heizt gerade und lädt damit den Wärmespeicher.</summary>
+    public bool WaermespeicherLaedt => Zahl("betriebsart") == HaustechnikDienst.BetriebsartHeizen;
+
+    public bool WarmwasserLaedt => Zahl("betriebsart") == HaustechnikDienst.BetriebsartWarmwasser;
+
     public string Kilowatt(string schluessel) => Text(Zahl(schluessel), "0.0", "kW");
 
     public string Watt(double? wert) => Text(wert, "0", "W");
