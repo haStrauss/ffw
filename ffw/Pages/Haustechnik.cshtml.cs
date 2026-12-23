@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Sockets;
 using ffw.Services.Haustechnik;
 using Microsoft.AspNetCore.Authorization;
@@ -15,6 +16,20 @@ public class HaustechnikModel(HaustechnikDienst dienst) : PageModel
 
     [TempData]
     public string? Meldung { get; set; }
+
+    /// <summary>Zahl zu einer Kennung aus der Konfiguration, null wenn sie fehlt oder ungültig ist (z. B. Fühler nicht angeschlossen).</summary>
+    public double? Zahl(string schluessel)
+        => Waermepumpe.Werte.Concat(Pv.Werte).FirstOrDefault(w => w.Register.Schluessel == schluessel)?.Zahl is { } zahl
+           && double.IsFinite(zahl) ? zahl : null;
+
+    public string Temperatur(string schluessel) => Text(Zahl(schluessel), "0.0", "°C");
+
+    public string Watt(double? wert) => Text(wert, "0", "W");
+
+    public string Prozent(string schluessel) => Text(Zahl(schluessel), "0", "%");
+
+    private static string Text(double? wert, string format, string einheit)
+        => wert is { } zahl ? $"{zahl.ToString(format, CultureInfo.GetCultureInfo("de-DE"))} {einheit}" : "–";
 
     public async Task OnGetAsync(CancellationToken ct)
     {
