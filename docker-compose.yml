@@ -21,10 +21,12 @@ services:
       - Haustechnik__Benutzer=${HAUSTECHNIK_EMAIL:-}
       - Haustechnik__Waermepumpe__Host=${WAERMEPUMPE_HOST:-}
       - Haustechnik__Pv__Host=${PV_HOST:-}
+      - Haustechnik__Speicherpfad=/app/data/haustechnik
     volumes:
       - fotos:/app/data/fotos
       - dokumente:/app/data/dokumente
       - keys:/app/data/keys
+      - haustechnik:/app/data/haustechnik
     depends_on:
       - db
     networks:
@@ -57,4 +59,5 @@ volumes:
   pgdata:
   fotos:
   dokumente:
+  haustechnik:
   keys:

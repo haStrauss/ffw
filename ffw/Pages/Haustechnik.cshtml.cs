@@ -2,13 +2,14 @@ using System.Globalization;
 using System.Net.Sockets;
 using ffw.Services.Haustechnik;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace ffw.Pages;
 
 [Authorize(HaustechnikZugriff.Policy)]
-public class HaustechnikModel(HaustechnikDienst dienst) : PageModel
+public class HaustechnikModel(HaustechnikDienst dienst, SignInManager<IdentityUser> signInManager) : PageModel
 {
     public Geraetestand Waermepumpe { get; private set; } = new([], null);
     public Geraetestand Pv { get; private set; } = new([], null);
@@ -90,6 +91,12 @@ public class HaustechnikModel(HaustechnikDienst dienst) : PageModel
                 Hinweis = "Die Wärmepumpe hat die Temperaturen nicht wie gewünscht übernommen. Bitte die angezeigten Werte prüfen.";
             }
         });
+
+    public async Task<IActionResult> OnPostLogoutAsync()
+    {
+        await signInManager.SignOutAsync();
+        return RedirectToPage("Anmelden");
+    }
 
     private async Task<IActionResult> SchaltenAsync(Func<CancellationToken, Task> aktion)
     {

@@ -42,6 +42,9 @@ public sealed class AnwendungFixture : IAsyncLifetime
         Setzen("Fotos__Speicherpfad", Path.Combine(_verzeichnis, "fotos"));
         Setzen("Dokumente__Speicherpfad", Path.Combine(_verzeichnis, "dokumente"));
         Setzen("DataProtection__Pfad", Path.Combine(_verzeichnis, "keys"));
+        // Ohne Adresse der Geräte: Die Haustechnik-Seite ist erreichbar, fragt aber nichts ab.
+        Setzen("Haustechnik__Benutzer", AdminEmail);
+        Setzen("Haustechnik__Speicherpfad", Path.Combine(_verzeichnis, "haustechnik"));
 
         Anwendung = new WebApplicationFactory<Program>();
 

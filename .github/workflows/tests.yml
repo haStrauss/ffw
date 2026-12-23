@@ -63,6 +63,42 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # Läuft auch bei Pull Requests und vor dem Deployment: Die Tests oben merken nicht, wenn das Docker-Image nicht mehr startet,
+  # zum Beispiel weil ein Update das Basis-Image auf eine andere .NET-Version hebt als die Anwendung.
+  docker-start:
+    name: Docker-Image baut und startet
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      POSTGRES_PASSWORD: ci
+      SIXLABORS_LICENSE_KEY: ${{ secrets.SIXLABORS_LICENSE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bauen und starten (so wie beim Deployment)
+        run: docker compose up -d --build
+
+      - name: Seite antwortet
+        run: |
+          for versuch in $(seq 1 30); do
+            if curl --silent --fail --output /dev/null -H 'X-Forwarded-Proto: https' http://127.0.0.1:8080/anmelden; then
+              echo "Die Anwendung läuft."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::Die Anwendung startet im Docker-Image nicht (siehe Log)."
+          exit 1
+
+      - name: Datenverzeichnisse sind beschreibbar
+        run: |
+          docker compose exec -T web sh -c \
+            'for d in fotos dokumente keys haustechnik; do touch "/app/data/$d/.test" && rm "/app/data/$d/.test" || exit 1; done'
+
+      - name: Log der Anwendung
+        if: always()
+        run: docker compose logs web
+
   # ---- Ab hier nur nachts bzw. auf Knopfdruck, nicht bei Pull Requests und nicht vor dem Deployment ----
 
   schwachstellen:
@@ -86,25 +122,6 @@ jobs:
             echo "::error::Es gibt Pakete mit bekannten Sicherheitslücken (siehe Log)."
             exit 1
           fi
-
-  docker-build:
-    name: Docker-Image baut noch
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: docker-compose.yml ist gültig
-        run: POSTGRES_PASSWORD=ci docker compose config --quiet
-        env:
-          SIXLABORS_LICENSE_KEY: ${{ secrets.SIXLABORS_LICENSE_KEY }}
-
-      # Die Lizenz geht als Build-Secret in den Build (nicht als Build-Argument), damit sie nicht im Image landet.
-      - name: Image bauen (so wie beim Deployment)
-        run: docker build -f ffw/Dockerfile --secret id=sixlabors_license,env=SIXLABORS_LICENSE_KEY -t ffw:ci .
-        env:
-          SIXLABORS_LICENSE_KEY: ${{ secrets.SIXLABORS_LICENSE_KEY }}
 
   live-pruefung:
     name: Live-Seite erreichbar und geschützt

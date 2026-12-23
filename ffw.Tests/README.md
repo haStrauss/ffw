@@ -15,6 +15,6 @@ Nur ein Teil ausführen: `dotnet test ffw.Tests/ffw.Tests.csproj --filter "Fully
 
 ## Wann läuft das automatisch?
 
-Siehe `.github/workflows/tests.yml`: bei jedem Pull Request, jede Nacht gegen 03:00 Uhr (zusammen mit Paket-Schwachstellen-Check,
-Docker-Build und Live-Prüfung von ffw-walting.de) und vor jedem Deployment (`deploy.yml`).
+Siehe `.github/workflows/tests.yml`: bei jedem Pull Request, jede Nacht gegen 03:00 Uhr (zusammen mit Paket-Schwachstellen-Check
+und Live-Prüfung von ffw-walting.de) und vor jedem Deployment (`deploy.yml`). Jedes Mal wird auch geprüft, ob das Docker-Image baut und startet.
 Die Live-Prüfung lässt sich auch von Hand ausführen: `bash scripts/smoke-test.sh https://ffw-walting.de`.

@@ -123,30 +123,30 @@ namespace ffw.Pages
 
             var gespeichert = new List<Guid>();
             var abgelehnt = new List<string>();
-            foreach (var datei in ausgewaehlt)
+            try
             {
-                var anzeigeName = Path.GetFileName(datei.FileName);
-                if (datei.Length > MaxDateiBytes)
+                foreach (var datei in ausgewaehlt)
                 {
-                    abgelehnt.Add(anzeigeName);
-                    continue;
+                    var anzeigeName = Path.GetFileName(datei.FileName);
+                    if (datei.Length > MaxDateiBytes)
+                    {
+                        abgelehnt.Add(anzeigeName);
+                        continue;
+                    }
+
+                    await using var stream = datei.OpenReadStream();
+                    var dateiId = await _speicher.SpeichernAsync(stream, ct);
+                    if (dateiId is Guid gespeicherteId)
+                    {
+                        gespeichert.Add(gespeicherteId);
+                    }
+                    else
+                    {
+                        abgelehnt.Add(anzeigeName);
+                    }
                 }
 
-                await using var stream = datei.OpenReadStream();
-                var dateiId = await _speicher.SpeichernAsync(stream, ct);
-                if (dateiId is Guid gespeicherteId)
-                {
-                    gespeichert.Add(gespeicherteId);
-                }
-                else
-                {
-                    abgelehnt.Add(anzeigeName);
-                }
-            }
-
-            if (gespeichert.Count > 0)
-            {
-                try
+                if (gespeichert.Count > 0)
                 {
                     if (kategorie.Id == 0)
                     {
@@ -158,19 +158,25 @@ namespace ffw.Pages
                         _db.Fotos.Add(new Foto { Kategorie = kategorie, DateiId = dateiId, HochgeladenAm = DateTime.UtcNow });
                     }
 
-                    await _db.SaveChangesAsync(ct);
+                    // Ohne Abbruch durch den Browser: Sonst wäre unklar, ob die Einträge noch gespeichert wurden.
+                    await _db.SaveChangesAsync(CancellationToken.None);
                 }
-                catch (DbUpdateException)
-                {
-                    foreach (var dateiId in gespeichert)
-                    {
-                        _speicher.Loeschen(dateiId);
-                    }
+            }
+            catch (DbUpdateException)
+            {
+                DateienLoeschen(gespeichert);
+                Fehler = "Die Fotos konnten nicht gespeichert werden. Bitte erneut versuchen.";
+                return RedirectToPage();
+            }
+            catch
+            {
+                // Abgebrochener Upload, volle Platte usw.: Schon abgelegte Dateien wären ohne Datenbank-Eintrag nie wieder auffindbar.
+                DateienLoeschen(gespeichert);
+                throw;
+            }
 
-                    Fehler = "Die Fotos konnten nicht gespeichert werden. Bitte erneut versuchen.";
-                    return RedirectToPage();
-                }
-
+            if (gespeichert.Count > 0)
+            {
                 Erfolg = gespeichert.Count == 1
                     ? $"1 Foto wurde zu „{kategorie.Name}“ hinzugefügt."
                     : $"{gespeichert.Count} Fotos wurden zu „{kategorie.Name}“ hinzugefügt.";
@@ -183,6 +189,14 @@ namespace ffw.Pages
             }
 
             return RedirectToPage();
+        }
+
+        private void DateienLoeschen(IEnumerable<Guid> dateiIds)
+        {
+            foreach (var dateiId in dateiIds)
+            {
+                _speicher.Loeschen(dateiId);
+            }
         }
 
         public async Task<IActionResult> OnPostLoeschenAsync(Guid dateiId, CancellationToken ct)

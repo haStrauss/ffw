@@ -10,7 +10,8 @@ public sealed record Messwert(string Name, string Wert, double? Zahl, RegisterEi
 public sealed record Geraetestand(IReadOnlyList<Messwert> Werte, string? Fehler);
 
 /// <summary>Liest Wärmepumpe und PV-Anlage, steuert und überwacht die Warmwasserladung.</summary>
-public sealed class HaustechnikDienst(IOptions<HaustechnikEinstellungen> optionen, ILogger<HaustechnikDienst> logger)
+public sealed class HaustechnikDienst(
+    IOptions<HaustechnikEinstellungen> optionen, IHostEnvironment umgebung, ILogger<HaustechnikDienst> logger)
     : IHostedService
 {
     private static readonly TimeSpan Zeitlimit = TimeSpan.FromSeconds(5);
@@ -20,6 +21,15 @@ public sealed class HaustechnikDienst(IOptions<HaustechnikEinstellungen> optione
     private readonly SemaphoreSlim _sperre = new(1, 1);
     private readonly SemaphoreSlim _schalten = new(1, 1);
     private CancellationTokenSource? _ueberwachung;
+
+    // Solange die Anforderung an der Wärmepumpe steht, liegt diese Datei im Datenverzeichnis. Nach einem Absturz oder einem
+    // Neustart ohne erreichbare Wärmepumpe weiß die Anwendung dadurch, dass sie noch etwas zurücknehmen muss.
+    private readonly string _merker = Path.Combine(
+        string.IsNullOrWhiteSpace(optionen.Value.Speicherpfad)
+            ? Path.Combine(umgebung.ContentRootPath, "data", "haustechnik")
+            : optionen.Value.Speicherpfad,
+        "warmwasser-angefordert");
+    private volatile bool _angefordert;
 
     // Betriebsart der Wärmepumpe (Register 1090): 0 aus, 1 heizen, 2 kühlen, 4 Warmwasser, 8 abtauen.
     public const int BetriebsartHeizen = 1;
@@ -125,12 +135,24 @@ public sealed class HaustechnikDienst(IOptions<HaustechnikEinstellungen> optione
         return neu["ww-ein"] == ein && neu["ww-aus"] == aus;
     }
 
-    public Task StartAsync(CancellationToken ct) => Task.CompletedTask;
+    // Steht vom letzten Lauf noch eine Anforderung an (Absturz, Wärmepumpe war beim Beenden nicht erreichbar)? Dann zurücknehmen.
+    public Task StartAsync(CancellationToken ct)
+    {
+        if (File.Exists(_merker) && !string.IsNullOrWhiteSpace(_e.Waermepumpe.Host))
+        {
+            logger.LogWarning("Eine Warmwasser-Anforderung vom letzten Lauf ist noch offen und wird zurückgenommen.");
+            _angefordert = true;
+            _ueberwachung = new CancellationTokenSource();
+            _ = ZuruecknehmenAsync(_ueberwachung.Token);
+        }
+
+        return Task.CompletedTask;
+    }
 
     // Bei einem Neustart (Deploy) ginge die Überwachung verloren, deshalb die Anforderung vorher zurücknehmen.
     public async Task StopAsync(CancellationToken ct)
     {
-        if (Ladung is not { Zustand: Ladezustand.Laeuft })
+        if (!_angefordert)
         {
             return;
         }
@@ -141,7 +163,7 @@ public sealed class HaustechnikDienst(IOptions<HaustechnikEinstellungen> optione
         }
         catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException)
         {
-            logger.LogError(ex, "Warmwasser-Anforderung konnte beim Beenden nicht zurückgenommen werden.");
+            logger.LogError(ex, "Warmwasser-Anforderung konnte beim Beenden nicht zurückgenommen werden, das wird beim nächsten Start nachgeholt.");
         }
     }
 
@@ -235,9 +257,36 @@ public sealed class HaustechnikDienst(IOptions<HaustechnikEinstellungen> optione
             && double.IsFinite(zahl) ? zahl : (double?)null);
     }
 
-    private Task AnfordernAsync(ushort wert, CancellationToken ct) => SchreibenAsync(_e.WarmwasserRegister, wert, ct);
+    // Der Merker wird vor dem Anfordern gesetzt und erst nach der bestätigten Rücknahme gelöscht, beides unter derselben
+    // Sperre wie der Schreibzugriff. So passt er auch dann, wenn Rücknahme und neuer Start zusammentreffen.
+    private Task AnfordernAsync(ushort wert, CancellationToken ct) => wert == 0
+        ? SchreibenAsync(_e.WarmwasserRegister, wert, ct, nachher: () => MerkerSetzen(false))
+        : SchreibenAsync(_e.WarmwasserRegister, wert, ct, vorher: () => MerkerSetzen(true));
 
-    private async Task SchreibenAsync(ushort adresse, ushort wert, CancellationToken ct)
+    private void MerkerSetzen(bool angefordert)
+    {
+        _angefordert = angefordert;
+        try
+        {
+            if (angefordert)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(_merker)!);
+                File.WriteAllText(_merker, "");
+            }
+            else if (File.Exists(_merker))
+            {
+                File.Delete(_merker);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Die Steuerung funktioniert auch ohne die Datei, nur die Rücknahme nach einem Absturz nicht.
+            logger.LogError(ex, "Der Merker für die Warmwasser-Anforderung konnte nicht geschrieben werden.");
+        }
+    }
+
+    private async Task SchreibenAsync(
+        ushort adresse, ushort wert, CancellationToken ct, Action? vorher = null, Action? nachher = null)
     {
         var geraet = _e.Waermepumpe;
         if (string.IsNullOrWhiteSpace(geraet.Host))
@@ -250,8 +299,10 @@ public sealed class HaustechnikDienst(IOptions<HaustechnikEinstellungen> optione
         await _sperre.WaitAsync(zeit.Token);
         try
         {
+            vorher?.Invoke();
             using var client = await ModbusTcpClient.VerbindenAsync(geraet.Host, geraet.Port, geraet.UnitId, zeit.Token);
             await client.SchreibenAsync(adresse, wert, zeit.Token);
+            nachher?.Invoke();
             logger.LogInformation("Register {Register} der Wärmepumpe auf {Wert} gesetzt.", adresse, wert);
         }
         finally

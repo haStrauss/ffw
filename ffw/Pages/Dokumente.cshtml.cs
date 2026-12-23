@@ -143,37 +143,37 @@ namespace ffw.Pages
 
             var gespeichert = new List<Dokument>();
             var abgelehnt = new List<string>();
-            foreach (var datei in ausgewaehlt)
+            try
             {
-                var anzeigeName = Path.GetFileName(datei.FileName).Trim();
-                if (datei.Length > MaxDateiBytes || !NameIstGueltig(anzeigeName))
+                foreach (var datei in ausgewaehlt)
                 {
-                    abgelehnt.Add(anzeigeName);
-                    continue;
-                }
-
-                await using var stream = datei.OpenReadStream();
-                var dateiId = await _speicher.SpeichernAsync(stream, anzeigeName, ct);
-                if (dateiId is Guid gespeicherteId)
-                {
-                    gespeichert.Add(new Dokument
+                    var anzeigeName = Path.GetFileName(datei.FileName).Trim();
+                    if (datei.Length > MaxDateiBytes || !NameIstGueltig(anzeigeName))
                     {
-                        Kategorie = kategorie,
-                        DateiId = gespeicherteId,
-                        Name = anzeigeName,
-                        Groesse = datei.Length,
-                        HochgeladenAm = DateTime.UtcNow
-                    });
-                }
-                else
-                {
-                    abgelehnt.Add(anzeigeName);
-                }
-            }
+                        abgelehnt.Add(anzeigeName);
+                        continue;
+                    }
 
-            if (gespeichert.Count > 0)
-            {
-                try
+                    await using var stream = datei.OpenReadStream();
+                    var dateiId = await _speicher.SpeichernAsync(stream, anzeigeName, ct);
+                    if (dateiId is Guid gespeicherteId)
+                    {
+                        gespeichert.Add(new Dokument
+                        {
+                            Kategorie = kategorie,
+                            DateiId = gespeicherteId,
+                            Name = anzeigeName,
+                            Groesse = datei.Length,
+                            HochgeladenAm = DateTime.UtcNow
+                        });
+                    }
+                    else
+                    {
+                        abgelehnt.Add(anzeigeName);
+                    }
+                }
+
+                if (gespeichert.Count > 0)
                 {
                     if (kategorie.Id == 0)
                     {
@@ -181,19 +181,25 @@ namespace ffw.Pages
                     }
 
                     _db.Dokumente.AddRange(gespeichert);
-                    await _db.SaveChangesAsync(ct);
+                    // Ohne Abbruch durch den Browser: Sonst wäre unklar, ob die Einträge noch gespeichert wurden.
+                    await _db.SaveChangesAsync(CancellationToken.None);
                 }
-                catch (DbUpdateException)
-                {
-                    foreach (var dokument in gespeichert)
-                    {
-                        _speicher.Loeschen(dokument.DateiId);
-                    }
+            }
+            catch (DbUpdateException)
+            {
+                DateienLoeschen(gespeichert.Select(d => d.DateiId));
+                Fehler = "Die Dokumente konnten nicht gespeichert werden. Bitte erneut versuchen.";
+                return RedirectToPage();
+            }
+            catch
+            {
+                // Abgebrochener Upload, volle Platte usw.: Schon abgelegte Dateien wären ohne Datenbank-Eintrag nie wieder auffindbar.
+                DateienLoeschen(gespeichert.Select(d => d.DateiId));
+                throw;
+            }
 
-                    Fehler = "Die Dokumente konnten nicht gespeichert werden. Bitte erneut versuchen.";
-                    return RedirectToPage();
-                }
-
+            if (gespeichert.Count > 0)
+            {
                 Erfolg = gespeichert.Count == 1
                     ? $"1 Dokument wurde zu „{kategorie.Name}“ hinzugefügt."
                     : $"{gespeichert.Count} Dokumente wurden zu „{kategorie.Name}“ hinzugefügt.";
@@ -206,6 +212,14 @@ namespace ffw.Pages
             }
 
             return RedirectToPage();
+        }
+
+        private void DateienLoeschen(IEnumerable<Guid> dateiIds)
+        {
+            foreach (var dateiId in dateiIds)
+            {
+                _speicher.Loeschen(dateiId);
+            }
         }
 
         public async Task<IActionResult> OnPostLoeschenAsync(Guid dateiId, CancellationToken ct)
