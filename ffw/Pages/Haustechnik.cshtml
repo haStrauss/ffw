@@ -1,0 +1,55 @@
+@page "/haustechnik"
+@model HaustechnikModel
+@{
+    ViewData["Title"] = "Haustechnik";
+}
+
+@section Styles {
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="stylesheet" href="~/css/fotos.css" asp-append-version="true" />
+}
+
+<div class="fotos-kopf">
+    <div>
+        <a class="zurueck" href="~/">&larr; Startseite</a>
+        <h1>Haustechnik</h1>
+    </div>
+    <partial name="_KontoLeiste" model='"/haustechnik"' />
+</div>
+
+@if (!string.IsNullOrEmpty(Model.Meldung))
+{
+    <div class="alert alert-info" role="status">@Model.Meldung</div>
+}
+
+<section class="upload-box">
+    <h2>Warmwasser</h2>
+    @if (Model.WarmwasserBis is { } bis)
+    {
+        <p>Ladung angefordert, automatisches Ende in @Math.Max(1, (int)Math.Ceiling((bis - DateTimeOffset.UtcNow).TotalMinutes)) Minuten.</p>
+    }
+    <form method="post" class="d-flex gap-2">
+        <button type="submit" class="btn btn-danger" asp-page-handler="Start">Warmwasser starten</button>
+        <button type="submit" class="btn btn-outline-secondary" asp-page-handler="Stopp">Anforderung beenden</button>
+    </form>
+</section>
+
+@foreach (var (titel, stand) in new[] { ("Wärmepumpe", Model.Waermepumpe), ("PV-Anlage", Model.Pv) })
+{
+    <section class="upload-box">
+        <h2>@titel</h2>
+        @if (stand.Fehler is not null)
+        {
+            <div class="alert alert-warning">@stand.Fehler</div>
+        }
+        <dl class="row mb-0">
+            @foreach (var wert in stand.Werte)
+            {
+                <dt class="col-sm-5">@wert.Name</dt>
+                <dd class="col-sm-7">@wert.Wert</dd>
+            }
+        </dl>
+    </section>
+}
+
+<p><a href="~/haustechnik">Werte neu laden</a></p>

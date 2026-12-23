@@ -225,6 +225,10 @@
                 {
                     <a href="~/dokumente">Dokumente</a>
                 }
+                @if (Model.KannHaustechnikSehen)
+                {
+                    <a href="~/haustechnik">Haustechnik</a>
+                }
                 <a href="~/kostenuhr">Kostenuhr</a>
                 <a href="~/loeschspiel">Löschspiel</a>
                 @if (Model.KannBenutzerVerwalten)

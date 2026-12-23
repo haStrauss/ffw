@@ -1,0 +1,43 @@
+namespace ffw.Services.Haustechnik;
+
+/// <summary>Abschnitt "Haustechnik" der Konfiguration. Ohne Benutzer ist die Seite für niemanden erreichbar.</summary>
+public sealed class HaustechnikEinstellungen
+{
+    /// <summary>E-Mail des einzigen Benutzers, der die Seite öffnen darf.</summary>
+    public string? Benutzer { get; set; }
+
+    public GeraetEinstellungen Waermepumpe { get; set; } = new();
+    public GeraetEinstellungen Pv { get; set; } = new();
+
+    /// <summary>Register, das die Warmwasserladung anfordert (IDM Navigator 2.0: 1712).</summary>
+    public ushort WarmwasserRegister { get; set; } = 1712;
+
+    /// <summary>Nach so vielen Minuten nimmt die Anwendung die Anforderung wieder zurück.</summary>
+    public int WarmwasserMaxMinuten { get; set; } = 60;
+}
+
+public sealed class GeraetEinstellungen
+{
+    public string? Host { get; set; }
+    public int Port { get; set; } = 502;
+    public byte UnitId { get; set; } = 1;
+    public List<RegisterEinstellung> Register { get; set; } = [];
+}
+
+public sealed class RegisterEinstellung
+{
+    public string Name { get; set; } = "";
+    public ushort Adresse { get; set; }
+
+    /// <summary>float, int16, uint16, uint8, int32 oder uint32.</summary>
+    public string Typ { get; set; } = "uint16";
+
+    public string Einheit { get; set; } = "";
+    public double Faktor { get; set; } = 1;
+
+    /// <summary>Bei 32-Bit-Werten: kommt das niederwertige Wort zuerst? (IDM: ja)</summary>
+    public bool NiederwertigZuerst { get; set; } = true;
+
+    /// <summary>Mit Funktion 4 (Input Register) statt 3 (Holding Register) lesen.</summary>
+    public bool Eingangsregister { get; set; }
+}

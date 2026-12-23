@@ -1,4 +1,5 @@
 using ffw.Data;
+using ffw.Services.Haustechnik;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -26,6 +27,8 @@ namespace ffw.Pages
 
         public bool KannBenutzerVerwalten { get; private set; }
 
+        public bool KannHaustechnikSehen { get; private set; }
+
         public async Task OnGetAsync()
         {
             if (!Angemeldet)
@@ -35,6 +38,7 @@ namespace ffw.Pages
 
             KannFotosSehen = (await _autorisierung.AuthorizeAsync(User, Rechte.FotosLesen)).Succeeded;
             KannDokumenteSehen = (await _autorisierung.AuthorizeAsync(User, Rechte.DokumenteLesen)).Succeeded;
+            KannHaustechnikSehen = (await _autorisierung.AuthorizeAsync(User, HaustechnikZugriff.Policy)).Succeeded;
             KannBenutzerVerwalten = (await _autorisierung.AuthorizeAsync(User, Rechte.BenutzerVerwalten)).Succeeded;
         }
 
