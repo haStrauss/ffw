@@ -12,10 +12,17 @@ public class HaustechnikModel(HaustechnikDienst dienst) : PageModel
 {
     public Geraetestand Waermepumpe { get; private set; } = new([], null);
     public Geraetestand Pv { get; private set; } = new([], null);
-    public DateTimeOffset? WarmwasserBis => dienst.WarmwasserBis;
+
+    /// <summary>Laufende oder in den letzten zwei Stunden beendete Ladung.</summary>
+    public Warmwasserladung? Ladung
+        => dienst.Ladung is { } l && (l.Ende is null || l.Ende > DateTimeOffset.UtcNow.AddHours(-2)) ? l : null;
 
     [TempData]
     public string? Meldung { get; set; }
+
+    /// <summary>Hinweis, der als Popup erscheint.</summary>
+    [TempData]
+    public string? Hinweis { get; set; }
 
     /// <summary>Zahl zu einer Kennung aus der Konfiguration, null wenn sie fehlt oder ungültig ist (z. B. Fühler nicht angeschlossen).</summary>
     public double? Zahl(string schluessel)
@@ -25,6 +32,8 @@ public class HaustechnikModel(HaustechnikDienst dienst) : PageModel
     public string Temperatur(string schluessel) => Text(Zahl(schluessel), "0.0", "°C");
 
     public string Watt(double? wert) => Text(wert, "0", "W");
+
+    public string Grad(string schluessel) => Text(Zahl(schluessel), "0", "°C");
 
     public string Prozent(string schluessel) => Text(Zahl(schluessel), "0", "%");
 
@@ -38,22 +47,46 @@ public class HaustechnikModel(HaustechnikDienst dienst) : PageModel
     }
 
     public Task<IActionResult> OnPostStartAsync()
-        => SchaltenAsync(dienst.WarmwasserStartenAsync, "Warmwasserladung wurde angefordert.");
+        => SchaltenAsync(async ct =>
+        {
+            Hinweis = await dienst.WarmwasserStartenAsync(ct);
+            Meldung = Hinweis is null ? "Warmwasserladung wurde angefordert." : null;
+        });
 
     public Task<IActionResult> OnPostStoppAsync()
-        => SchaltenAsync(dienst.WarmwasserStoppenAsync, "Anforderung wurde beendet.");
+        => SchaltenAsync(async ct =>
+        {
+            await dienst.WarmwasserStoppenAsync(ct);
+            Meldung = "Anforderung wurde beendet.";
+        });
 
-    private async Task<IActionResult> SchaltenAsync(Func<CancellationToken, Task> aktion, string erfolg)
+    public Task<IActionResult> OnPostTemperaturenAsync(int ein, int aus)
+        => SchaltenAsync(async ct =>
+        {
+            if (WarmwasserRegeln.EingabeFehler(ein, aus) is { } fehler)
+            {
+                Hinweis = fehler + " Es wurde nichts geändert.";
+            }
+            else if (await dienst.WarmwasserTemperaturenSetzenAsync(ein, aus, ct))
+            {
+                Meldung = $"Gespeichert: Warmwasser lädt ab {ein} °C und bis {aus} °C.";
+            }
+            else
+            {
+                Hinweis = "Die Wärmepumpe hat die Temperaturen nicht wie gewünscht übernommen. Bitte die angezeigten Werte prüfen.";
+            }
+        });
+
+    private async Task<IActionResult> SchaltenAsync(Func<CancellationToken, Task> aktion)
     {
         try
         {
             // Bewusst ohne Abbruch durch den Browser: Ein begonnener Schaltvorgang soll zu Ende laufen.
             await aktion(CancellationToken.None);
-            Meldung = erfolg;
         }
         catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException)
         {
-            Meldung = "Die Wärmepumpe hat den Befehl nicht bestätigt.";
+            Hinweis = "Die Wärmepumpe hat den Befehl nicht bestätigt.";
         }
 
         return RedirectToPage();

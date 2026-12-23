@@ -20,7 +20,8 @@
 
     async function aktualisieren() {
         // Im Hintergrund nicht abfragen, das schont Wärmepumpe und Wechselrichter.
-        if (laeuft || document.hidden) {
+        // Ausnahme: Während einer Warmwasserladung weiter abfragen, damit das Fertig-Signal kommt.
+        if (laeuft || (document.hidden && ladung()?.zustand !== 'Laeuft')) {
             return;
         }
 
@@ -39,13 +40,18 @@
             }
 
             const neu = new DOMParser().parseFromString(await antwort.text(), 'text/html');
+            const fokus = document.activeElement?.id;
             for (const bereich of document.querySelectorAll('[data-live]')) {
                 const ersatz = neu.querySelector(`[data-live="${bereich.dataset.live}"]`);
                 if (ersatz) {
                     bereich.replaceChildren(...ersatz.childNodes);
                 }
             }
+            if (fokus && document.activeElement?.id !== fokus) {
+                document.getElementById(fokus)?.focus();
+            }
             standZeigen();
+            ladungPruefen();
         } catch {
             stand.classList.add('ht-fehler');
             stand.textContent = 'Aktualisierung fehlgeschlagen, die angezeigten Werte sind veraltet. Neuer Versuch in 30 Sekunden.';
@@ -60,6 +66,112 @@
         ereignis.preventDefault();
         aktualisieren();
     });
+
+    // ---- Popups ----
+    const temperaturen = document.getElementById('ht-temperaturen');
+    const hinweis = document.getElementById('ht-hinweis');
+
+    function temperaturenOeffnen() {
+        const kachel = document.getElementById('ht-warmwasser-knopf');
+        document.getElementById('ht-ein').value = kachel.dataset.ein ?? '';
+        document.getElementById('ht-aus').value = kachel.dataset.aus ?? '';
+        hinweis.close();
+        temperaturen.showModal();
+    }
+
+    function hinweisZeigen(titel, text) {
+        document.getElementById('ht-hinweis-titel').textContent = titel;
+        document.getElementById('ht-hinweis-text').textContent = text;
+        hinweis.close();
+        hinweis.showModal();
+    }
+
+    document.addEventListener('click', ereignis => {
+        if (ereignis.target.closest('[data-temperaturen]')) {
+            temperaturenOeffnen();
+        } else if (ereignis.target.closest('[data-schliessen]')) {
+            ereignis.target.closest('dialog').close();
+        }
+    });
+
+    // Vom Server mitgeschickter Hinweis (z. B. Warmwasser ist schon warm genug).
+    if (hinweis.open) {
+        hinweis.close();
+        hinweis.showModal();
+    }
+
+    // ---- Fertig-Signal ----
+    const signalKnopf = document.getElementById('ht-signal');
+    const seitentitel = document.title;
+    let audio;
+
+    // Welche Ladung lief zuletzt? Bleibt über ein Neuladen erhalten, damit das Signal genau einmal kommt.
+    const merker = {
+        lesen() { try { return localStorage.getItem('ht-ladung'); } catch { return this.wert; } },
+        setzen(id) { this.wert = id; try { id ? localStorage.setItem('ht-ladung', id) : localStorage.removeItem('ht-ladung'); } catch { } }
+    };
+
+    function ladung() {
+        return document.querySelector('[data-ladung]')?.dataset;
+    }
+
+    function ton() {
+        if (audio?.state !== 'running') {
+            return;
+        }
+        [660, 880, 1100].forEach((frequenz, i) => {
+            const beginn = audio.currentTime + i * 0.35;
+            const oszillator = audio.createOscillator();
+            const lautstaerke = audio.createGain();
+            oszillator.frequency.value = frequenz;
+            lautstaerke.gain.setValueAtTime(0.3, beginn);
+            lautstaerke.gain.exponentialRampToValueAtTime(0.001, beginn + 0.3);
+            oszillator.connect(lautstaerke).connect(audio.destination);
+            oszillator.start(beginn);
+            oszillator.stop(beginn + 0.3);
+        });
+    }
+
+    function ladungPruefen() {
+        const stand = ladung();
+        signalKnopf.hidden = stand?.zustand !== 'Laeuft';
+        if (stand?.zustand === 'Laeuft') {
+            merker.setzen(stand.ladung);
+        } else if (merker.lesen()) {
+            const beendet = stand && stand.ladung === merker.lesen();
+            merker.setzen(null);
+            if (beendet) {
+                const titel = stand.zustand === 'Fertig' ? 'Warmwasser ist fertig' : 'Warmwasserladung beendet';
+                const text = document.querySelector('[data-ladung]').textContent.trim().replace(/\s+/g, ' ');
+                hinweisZeigen(titel, text);
+                document.title = `✔ ${titel}`;
+                ton();
+                navigator.vibrate?.([300, 150, 300]);
+                try {
+                    if (window.Notification?.permission === 'granted') {
+                        new Notification(titel, { body: text });
+                    }
+                } catch {
+                    // Handy-Browser erlauben Mitteilungen auf diesem Weg nicht.
+                }
+            }
+        }
+    }
+
+    hinweis.addEventListener('close', () => { document.title = seitentitel; });
+
+    // Töne und Mitteilungen erlaubt der Browser nur nach einem Klick.
+    signalKnopf.addEventListener('click', async () => {
+        audio ??= new AudioContext();
+        await audio.resume();
+        ton();
+        signalKnopf.textContent = 'Signalton ist an (nochmal testen)';
+        if (window.Notification?.permission === 'default') {
+            await Notification.requestPermission();
+        }
+    });
+
+    ladungPruefen();
 
     // Beim Zurückkehren in den Tab sofort frische Werte holen.
     document.addEventListener('visibilitychange', () => {

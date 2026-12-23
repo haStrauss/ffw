@@ -24,13 +24,19 @@
         </div>
     </section>
 
-    <section class="ht-kachel">
-        <h2>Warmwasser</h2>
+    <section class="ht-kachel ht-klickbar">
+        <h2>Warmwasser <span class="ht-zahnrad" aria-hidden="true">&#9881;&#xFE0E;</span></h2>
+        <button type="button" class="ht-flaeche" id="ht-warmwasser-knopf" data-temperaturen aria-haspopup="dialog"
+                aria-label="Warmwasser-Temperaturen einstellen" data-ein="@Model.Zahl("ww-ein")" data-aus="@Model.Zahl("ww-aus")"></button>
         <div class="ht-inhalt">
             <div class="ht-haupt">
                 <svg viewBox="0 0 32 44" aria-hidden="true"><path d="M11 6V2h10v4M3 6h26v36H3z" /><path class="ht-wasser" d="M16 15c4 6 7 9 7 13a7 7 0 0 1-14 0c0-4 3-7 7-13z" /></svg>
                 <div><span class="ht-name">Zapftemperatur</span><strong>@Model.Temperatur("warmwasser")</strong></div>
             </div>
+            <dl class="ht-werte">
+                <div><dt>Lädt ab</dt><dd>@Model.Grad("ww-ein")</dd></div>
+                <div><dt>Lädt bis</dt><dd>@Model.Grad("ww-aus")</dd></div>
+            </dl>
         </div>
     </section>
 
