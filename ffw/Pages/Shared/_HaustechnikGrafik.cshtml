@@ -1,0 +1,83 @@
+@model HaustechnikModel
+@{
+    // Netz: positiv = Bezug, negativ = Einspeisung.
+    var netz = Model.Zahl("netz");
+    var einspeisung = netz < 0;
+    var netzKlasse = einspeisung ? "ht-einspeisung" : "ht-bezug";
+    var netzText = (einspeisung ? "← " : "→ ") + Model.Watt(netz is { } n ? Math.Abs(n) : null);
+    var fuellung = Math.Clamp(Model.Zahl("batterie") ?? 0, 0, 100) / 100 * 48;
+    var fuellungText = fuellung.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+}
+<div class="ht-raster">
+    <section class="ht-kachel">
+        <h2>Status</h2>
+        <div class="ht-inhalt">
+            <div class="ht-haupt">
+                <svg viewBox="0 0 32 44" aria-hidden="true"><path d="M11 6V2h10v4M3 6h26v36H3z" /><path class="ht-warm" d="M10 34c-3-5 3-7 0-13M16 34c-3-5 3-7 0-13M22 34c-3-5 3-7 0-13" /></svg>
+                <div><span class="ht-name">Wärmespeicher</span><strong>@Model.Temperatur("speicher")</strong></div>
+            </div>
+            <dl class="ht-werte">
+                <div><dt>Ansaugluft</dt><dd>@Model.Temperatur("luft")</dd></div>
+                <div><dt>Vorlauf <span aria-hidden="true">→</span></dt><dd>@Model.Temperatur("vorlauf")</dd></div>
+                <div><dt>Rücklauf <span aria-hidden="true">←</span></dt><dd>@Model.Temperatur("ruecklauf")</dd></div>
+            </dl>
+        </div>
+    </section>
+
+    <section class="ht-kachel">
+        <h2>Warmwasser</h2>
+        <div class="ht-inhalt">
+            <div class="ht-haupt">
+                <svg viewBox="0 0 32 44" aria-hidden="true"><path d="M11 6V2h10v4M3 6h26v36H3z" /><path class="ht-wasser" d="M16 15c4 6 7 9 7 13a7 7 0 0 1-14 0c0-4 3-7 7-13z" /></svg>
+                <div><span class="ht-name">Zapftemperatur</span><strong>@Model.Temperatur("warmwasser")</strong></div>
+            </div>
+        </div>
+    </section>
+
+    <section class="ht-kachel">
+        <h2>HKA Fußbodenheizung</h2>
+        <div class="ht-inhalt">
+            <div class="ht-haupt">
+                <svg viewBox="0 0 32 44" aria-hidden="true"><path d="M11 27V7a5 5 0 0 1 10 0v20a8 8 0 1 1-10 0z" /><path class="ht-warm" d="M16 14v20" /></svg>
+                <div><span class="ht-name">Vorlauf Ist</span><strong>@Model.Temperatur("hka-ist")</strong></div>
+            </div>
+            <dl class="ht-werte">
+                <div><dt>Vorlauf Soll</dt><dd>@Model.Temperatur("hka-soll")</dd></div>
+            </dl>
+        </div>
+    </section>
+
+    <section class="ht-kachel ht-breit">
+        <h2>Photovoltaik</h2>
+        <svg class="ht-fluss" viewBox="0 0 480 300" role="img" aria-label="Energiefluss: PV @Model.Watt(Model.Zahl("pv")), Netz @(einspeisung ? "Einspeisung" : "Bezug") @Model.Watt(netz is { } b ? Math.Abs(b) : null), Haus @Model.Watt(Model.Zahl("haus")), Wärmepumpe @Model.Watt(Model.Zahl("wp-leistung")), Batterie @Model.Prozent("batterie")">
+            <path class="ht-leitung" d="M72 140H408M165 86V140M315 72V140M240 140V245H408" />
+
+            <!-- Solarmodul -->
+            <path class="ht-symbol" d="M140 40h50l8 38h-66zM136 59h58M157 40l-3 38M173 40l3 38M165 78v8" />
+            <circle class="ht-sonne" cx="214" cy="28" r="9" />
+            <text x="165" y="24" text-anchor="middle">@Model.Watt(Model.Zahl("pv"))</text>
+
+            <!-- Batterie -->
+            <path class="ht-symbol" d="M288 44h54v28h-54zM342 52h5v12h-5" />
+            <rect class="ht-ladung" x="291" y="47" width="@fuellungText" height="22" />
+            <text x="315" y="32" text-anchor="middle">@Model.Prozent("batterie")</text>
+
+            <!-- Netz: Strommast -->
+            <path class="ht-symbol" d="M40 105L24 175M40 105L56 175M20 122H60M14 138H66M33 138L52 158M47 138L28 158" />
+            <text x="40" y="198" text-anchor="middle">Netz</text>
+            <text class="@netzKlasse" x="82" y="166">@netzText</text>
+
+            <!-- Haus -->
+            <path class="ht-symbol" d="M414 140L442 112L470 140M422 134V166H462V134M436 166V148H448V166" />
+            <text x="400" y="166" text-anchor="end">→ @Model.Watt(Model.Zahl("haus"))</text>
+            <text x="442" y="188" text-anchor="middle">Haus</text>
+
+            <!-- Wärmepumpe -->
+            <path class="ht-symbol" d="M416 222h52v44h-52z" />
+            <circle class="ht-symbol" cx="442" cy="244" r="14" />
+            <path class="ht-symbol" d="M442 230V258M428 244H456" />
+            <text x="400" y="267" text-anchor="end">→ @Model.Watt(Model.Zahl("wp-leistung"))</text>
+            <text x="472" y="292" text-anchor="end">Wärmepumpe</text>
+        </svg>
+    </section>
+</div>

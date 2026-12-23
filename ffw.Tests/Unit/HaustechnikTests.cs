@@ -14,6 +14,15 @@ public class HaustechnikTests
     }
 
     [Fact]
+    public void Leistung_in_kW_wird_in_Watt_umgerechnet()
+    {
+        var register = new RegisterEinstellung { Typ = "float", Einheit = "W", Faktor = 1000 };
+
+        // 1,5 = 0x3FC00000
+        Assert.Equal(1500, HaustechnikDienst.Umrechnen(register, [0x0000, 0x3FC0]));
+    }
+
+    [Fact]
     public void Negative_Zahl_mit_Faktor()
     {
         var register = new RegisterEinstellung { Typ = "int16", Faktor = 0.1 };

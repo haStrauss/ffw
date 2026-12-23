@@ -4,7 +4,8 @@ using Microsoft.Extensions.Options;
 
 namespace ffw.Services.Haustechnik;
 
-public sealed record Messwert(string Name, string Wert);
+/// <summary>Ein gelesener Wert. Zahl ist null, wenn das Gerät den Wert nicht geliefert hat.</summary>
+public sealed record Messwert(string Name, string Wert, double? Zahl, RegisterEinstellung Register);
 
 public sealed record Geraetestand(IReadOnlyList<Messwert> Werte, string? Fehler);
 
@@ -136,12 +137,12 @@ public sealed class HaustechnikDienst(IOptions<HaustechnikEinstellungen> optione
                     try
                     {
                         var roh = await client.LesenAsync(register.Adresse, Laenge(register), register.Eingangsregister, zeit.Token);
-                        werte.Add(new(register.Name, Formatieren(register, roh)));
+                        werte.Add(new(register.Name, Formatieren(register, roh), Umrechnen(register, roh), register));
                     }
                     catch (ModbusFehler ex)
                     {
                         logger.LogWarning("{Meldung}", ex.Message);
-                        werte.Add(new(register.Name, "nicht verfügbar"));
+                        werte.Add(new(register.Name, "nicht verfügbar", null, register));
                     }
                 }
             }
@@ -162,7 +163,7 @@ public sealed class HaustechnikDienst(IOptions<HaustechnikEinstellungen> optione
     private static ushort Laenge(RegisterEinstellung register)
         => register.Typ.ToLowerInvariant() is "float" or "int32" or "uint32" ? (ushort)2 : (ushort)1;
 
-    public static string Formatieren(RegisterEinstellung register, ushort[] roh)
+    public static double Umrechnen(RegisterEinstellung register, ushort[] roh)
     {
         uint Lang() => register.NiederwertigZuerst
             ? (uint)(roh[1] << 16 | roh[0])
@@ -178,7 +179,12 @@ public sealed class HaustechnikDienst(IOptions<HaustechnikEinstellungen> optione
             _ => roh[0]
         };
 
-        var text = (wert * register.Faktor).ToString("0.##", CultureInfo.GetCultureInfo("de-DE"));
+        return wert * register.Faktor;
+    }
+
+    public static string Formatieren(RegisterEinstellung register, ushort[] roh)
+    {
+        var text = Umrechnen(register, roh).ToString("0.##", CultureInfo.GetCultureInfo("de-DE"));
         return string.IsNullOrEmpty(register.Einheit) ? text : $"{text} {register.Einheit}";
     }
 }

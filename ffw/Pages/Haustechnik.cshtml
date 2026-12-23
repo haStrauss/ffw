@@ -7,6 +7,7 @@
 @section Styles {
     <meta name="robots" content="noindex, nofollow" />
     <link rel="stylesheet" href="~/css/fotos.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/haustechnik.css" asp-append-version="true" />
 }
 
 <div class="fotos-kopf">
@@ -24,15 +25,25 @@
 
 <section class="upload-box">
     <h2>Warmwasser</h2>
+    <div data-live="warmwasser">
     @if (Model.WarmwasserBis is { } bis)
     {
         <p>Ladung angefordert, automatisches Ende in @Math.Max(1, (int)Math.Ceiling((bis - DateTimeOffset.UtcNow).TotalMinutes)) Minuten.</p>
     }
+    </div>
     <form method="post" class="d-flex gap-2">
         <button type="submit" class="btn btn-danger" asp-page-handler="Start">Warmwasser starten</button>
         <button type="submit" class="btn btn-outline-secondary" asp-page-handler="Stopp">Anforderung beenden</button>
     </form>
 </section>
+
+<form method="get" class="ht-aktualisieren" id="ht-aktualisieren">
+    <button type="submit" class="btn btn-outline-secondary">Werte aktualisieren</button>
+    <span id="ht-stand" role="status"></span>
+</form>
+
+<div data-live="werte">
+<partial name="_HaustechnikGrafik" model="Model" />
 
 @foreach (var (titel, stand) in new[] { ("Wärmepumpe", Model.Waermepumpe), ("PV-Anlage", Model.Pv) })
 {
@@ -43,7 +54,7 @@
             <div class="alert alert-warning">@stand.Fehler</div>
         }
         <dl class="row mb-0">
-            @foreach (var wert in stand.Werte)
+            @foreach (var wert in stand.Werte.Where(w => !w.Register.NurGrafik))
             {
                 <dt class="col-sm-5">@wert.Name</dt>
                 <dd class="col-sm-7">@wert.Wert</dd>
@@ -52,4 +63,8 @@
     </section>
 }
 
-<p><a href="~/haustechnik">Werte neu laden</a></p>
+</div>
+
+@section Scripts {
+    <script src="~/js/haustechnik.js" asp-append-version="true"></script>
+}

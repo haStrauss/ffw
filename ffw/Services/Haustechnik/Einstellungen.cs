@@ -27,6 +27,13 @@ public sealed class GeraetEinstellungen
 public sealed class RegisterEinstellung
 {
     public string Name { get; set; } = "";
+
+    /// <summary>Kennung, unter der die Grafik der Haustechnik-Seite den Wert findet (leer: nur in der Liste).</summary>
+    public string? Schluessel { get; set; }
+
+    /// <summary>Wert nur in der Grafik zeigen, nicht in der Liste darunter.</summary>
+    public bool NurGrafik { get; set; }
+
     public ushort Adresse { get; set; }
 
     /// <summary>float, int16, uint16, uint8, int32 oder uint32.</summary>

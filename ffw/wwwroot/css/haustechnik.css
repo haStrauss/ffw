@@ -1,0 +1,147 @@
+/* Grafische Übersicht der Haustechnik-Seite */
+.ht-raster {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+    gap: 1rem;
+    margin-bottom: 2rem;
+}
+
+.ht-breit {
+    grid-column: 1 / -1;
+}
+
+.ht-kachel {
+    overflow: hidden;
+    background: #fff;
+    border: 1px solid #ced4da;
+    border-radius: .5rem;
+}
+
+.ht-kachel h2 {
+    margin: 0;
+    padding: .45rem .9rem;
+    font-size: 1.05rem;
+    color: #fff;
+    background: var(--ffw-dunkel);
+}
+
+.ht-inhalt {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1rem;
+}
+
+.ht-haupt {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+}
+
+.ht-haupt svg {
+    width: 2.25rem;
+    fill: none;
+    stroke: var(--ffw-dunkel);
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.ht-haupt strong {
+    display: block;
+    font-size: 1.7rem;
+    line-height: 1.1;
+    font-weight: 600;
+}
+
+.ht-name,
+.ht-werte dt {
+    font-size: .9rem;
+    font-weight: 400;
+    color: #5c636a;
+}
+
+.ht-haupt .ht-warm {
+    stroke: var(--ffw-rot);
+}
+
+.ht-haupt .ht-wasser {
+    fill: #2b7fc4;
+    stroke: none;
+}
+
+.ht-werte {
+    margin: 0;
+}
+
+.ht-werte div {
+    display: flex;
+    justify-content: space-between;
+    gap: 1.25rem;
+}
+
+.ht-werte dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+}
+
+.ht-fluss {
+    display: block;
+    width: 100%;
+    max-width: 44rem;
+    margin: 0 auto;
+    padding: .75rem;
+}
+
+.ht-fluss text {
+    font-size: 17px;
+    fill: var(--ffw-dunkel);
+}
+
+.ht-fluss .ht-bezug {
+    fill: var(--ffw-rot);
+}
+
+.ht-fluss .ht-einspeisung {
+    fill: #1b7a3d;
+}
+
+.ht-leitung {
+    fill: none;
+    stroke: #a3a9af;
+    stroke-width: 2;
+}
+
+.ht-symbol {
+    fill: none;
+    stroke: var(--ffw-dunkel);
+    stroke-width: 2.5;
+    stroke-linejoin: round;
+}
+
+.ht-sonne {
+    fill: #f2b705;
+}
+
+.ht-ladung {
+    fill: #1b7a3d;
+}
+
+.ht-aktualisieren {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem 1rem;
+    margin-bottom: 1rem;
+}
+
+#ht-stand {
+    font-size: .9rem;
+    color: #5c636a;
+}
+
+#ht-stand.ht-fehler {
+    color: var(--ffw-rot);
+}
