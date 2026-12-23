@@ -96,8 +96,17 @@
 }
 
 .ht-fluss text {
-    font-size: 17px;
     fill: var(--ffw-dunkel);
+}
+
+.ht-fluss .ht-wert {
+    font-size: 17px;
+    font-weight: 600;
+}
+
+.ht-fluss .ht-bezeichnung {
+    font-size: 14px;
+    fill: #5c636a;
 }
 
 .ht-fluss .ht-bezug {
@@ -110,23 +119,97 @@
 
 .ht-leitung {
     fill: none;
-    stroke: #a3a9af;
-    stroke-width: 2;
+    stroke: #b4bac1;
+    stroke-width: 2.5;
 }
 
-.ht-symbol {
+/* Symbole im Energiefluss */
+.ht-kreis { stroke-width: 2; }
+.ht-kreis-pv { fill: #fff8e1; stroke: #e5a800; }
+.ht-kreis-batterie { fill: #e9f6ed; stroke: #2f9e55; }
+.ht-kreis-netz { fill: #eef1f5; stroke: #6b7a8c; }
+.ht-kreis-haus { fill: #fdeeee; stroke: var(--ffw-rot); }
+.ht-kreis-wp { fill: #e8f2fb; stroke: #2b7fc4; }
+
+.ht-dunkel { fill: #33414f; }
+
+.ht-mast {
     fill: none;
-    stroke: var(--ffw-dunkel);
-    stroke-width: 2.5;
+    stroke: #33414f;
+    stroke-width: 1.8;
+    stroke-linecap: round;
     stroke-linejoin: round;
 }
 
-.ht-sonne {
-    fill: #f2b705;
+.ht-isolator {
+    stroke: #2b7fc4;
+    stroke-width: 2.4;
+    stroke-linecap: round;
 }
 
-.ht-ladung {
-    fill: #1b7a3d;
+.ht-sonne circle { fill: #f5b400; }
+
+.ht-sonne path {
+    stroke: #f5b400;
+    stroke-width: 2;
+    stroke-linecap: round;
+}
+
+.ht-sonne.ht-aus circle { fill: #c3c9cf; }
+.ht-sonne.ht-aus path { stroke: #c3c9cf; }
+
+.ht-panel {
+    fill: #24619e;
+    stroke: #173f68;
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+}
+
+.ht-panel-linien {
+    fill: none;
+    stroke: #bcd7f0;
+    stroke-width: 1.2;
+}
+
+.ht-batterie {
+    fill: #fff;
+    stroke: #33414f;
+    stroke-width: 2.2;
+}
+
+.ht-ladung { fill: #3fb56b; }
+.ht-blitz { fill: #33414f; }
+
+.ht-wand { fill: #fff; stroke: #33414f; stroke-width: 1.6; }
+
+.ht-dach {
+    fill: none;
+    stroke: var(--ffw-rot);
+    stroke-width: 4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.ht-fenster { fill: #ffd75e; stroke: #33414f; stroke-width: 1.2; }
+
+.ht-geraet { fill: #fff; stroke: #33414f; stroke-width: 1.8; }
+.ht-ventilator path { fill: #cfe5f7; }
+.ht-ventilator-rand { fill: none; }
+.ht-lamellen { stroke: #8a96a3; stroke-width: 1.6; stroke-linecap: round; }
+.ht-lampe { fill: #3fb56b; }
+
+.ht-dreht {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: ht-drehen 1.6s linear infinite;
+}
+
+@keyframes ht-drehen {
+    to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ht-dreht { animation: none; }
 }
 
 .ht-aktualisieren {

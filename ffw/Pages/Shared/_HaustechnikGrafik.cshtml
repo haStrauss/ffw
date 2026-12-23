@@ -5,8 +5,9 @@
     var einspeisung = netz < 0;
     var netzKlasse = einspeisung ? "ht-einspeisung" : "ht-bezug";
     var netzText = (einspeisung ? "← " : "→ ") + Model.Watt(netz is { } n ? Math.Abs(n) : null);
-    var fuellung = Math.Clamp(Model.Zahl("batterie") ?? 0, 0, 100) / 100 * 48;
-    var fuellungText = fuellung.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+    var fuellung = Math.Clamp(Model.Zahl("batterie") ?? 0, 0, 100) / 100 * 32;
+    var ladungHoehe = fuellung.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+    var ladungOben = (18 - fuellung).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
 }
 <div class="ht-raster">
     <section class="ht-kachel @(Model.WaermespeicherLaedt ? "ht-laedt" : null)">
@@ -66,35 +67,74 @@
 
     <section class="ht-kachel ht-breit">
         <h2>Photovoltaik</h2>
-        <svg class="ht-fluss" viewBox="0 0 480 300" role="img" aria-label="Energiefluss: PV @Model.Watt(Model.Zahl("pv")), Netz @(einspeisung ? "Einspeisung" : "Bezug") @Model.Watt(netz is { } b ? Math.Abs(b) : null), Haus @Model.Watt(Model.Hausverbrauch), Wärmepumpe @Model.Watt(Model.Zahl("wp-leistung")), Batterie @Model.Prozent("batterie")">
-            <path class="ht-leitung" d="M72 140H408M165 86V140M315 72V140M240 140V245H408" />
+        <svg class="ht-fluss" viewBox="0 0 484 330" role="img" aria-label="Energiefluss: PV @Model.Watt(Model.Zahl("pv")), Netz @(einspeisung ? "Einspeisung" : "Bezug") @Model.Watt(netz is { } b ? Math.Abs(b) : null), Haus @Model.Watt(Model.Hausverbrauch), Wärmepumpe @Model.Watt(Model.Zahl("wp-leistung")), Batterie @Model.Prozent("batterie")">
+            <path class="ht-leitung" d="M78 160H402M150 84V160M322 84V160M240 160V264Q240 270 246 270H402" />
 
-            <!-- Solarmodul -->
-            <path class="ht-symbol" d="M140 40h50l8 38h-66zM136 59h58M157 40l-3 38M173 40l3 38M165 78v8" />
-            <circle class="ht-sonne" cx="214" cy="28" r="9" />
-            <text x="165" y="24" text-anchor="middle">@Model.Watt(Model.Zahl("pv"))</text>
+            <!-- Photovoltaik: Die Sonne ist nur farbig, wenn die Anlage Strom liefert. -->
+            <g transform="translate(150 50)">
+                <circle class="ht-kreis ht-kreis-pv" r="34" />
+                <g class="@(Model.Zahl("pv") > 0 ? "ht-sonne" : "ht-sonne ht-aus")">
+                    <circle cx="11" cy="-14" r="6" />
+                    <path d="M11 -26V-23M23 -14H20M19.5 -22.5L17.4 -20.4M2.5 -22.5L4.6 -20.4M19.5 -5.5L17.4 -7.6" />
+                </g>
+                <path class="ht-mast" d="M-3 14V21M-10 21H4" />
+                <path class="ht-panel" d="M-15 -8H9L16 14H-22Z" />
+                <path class="ht-panel-linien" d="M-18.5 3H12.5M-7 -8L-9.3 14M1 -8L3.3 14" />
+            </g>
+            <text class="ht-wert" x="194" y="48">@Model.Watt(Model.Zahl("pv"))</text>
+            <text class="ht-bezeichnung" x="194" y="67">PV-Anlage</text>
 
             <!-- Batterie -->
-            <path class="ht-symbol" d="M288 44h54v28h-54zM342 52h5v12h-5" />
-            <rect class="ht-ladung" x="291" y="47" width="@fuellungText" height="22" />
-            <text x="315" y="32" text-anchor="middle">@Model.Prozent("batterie")</text>
+            <g transform="translate(322 50)">
+                <circle class="ht-kreis ht-kreis-batterie" r="34" />
+                <rect class="ht-dunkel" x="-5" y="-22" width="10" height="6" rx="1.5" />
+                <rect class="ht-batterie" x="-11" y="-17" width="22" height="38" rx="4" />
+                <rect class="ht-ladung" x="-8" y="@ladungOben" width="16" height="@ladungHoehe" rx="1.5" />
+                <path class="ht-blitz" d="M2 -9L-5 4H0L-2 13L5 0H0Z" />
+            </g>
+            <text class="ht-wert" x="366" y="48">@Model.Prozent("batterie")</text>
+            <text class="ht-bezeichnung" x="366" y="67">Batterie</text>
 
-            <!-- Netz: Strommast -->
-            <path class="ht-symbol" d="M40 105L24 175M40 105L56 175M20 122H60M14 138H66M33 138L52 158M47 138L28 158" />
-            <text x="40" y="198" text-anchor="middle">Netz</text>
-            <text class="@netzKlasse" x="82" y="166">@netzText</text>
+            <!-- Netz -->
+            <g transform="translate(44 160)">
+                <circle class="ht-kreis ht-kreis-netz" r="34" />
+                <path class="ht-mast" d="M-3 -21L-10 21M3 -21L10 21M-3 -21H3M-15 -12H15M-19 -3H19M-15 -12L-4 -16M15 -12L4 -16M-19 -3L-5 -7M19 -3L5 -7M-6 -3L8 9M6 -3L-8 9M-8 9L10 21M8 9L-10 21" />
+                <path class="ht-isolator" d="M-14 -11V-8M14 -11V-8M-18 -2V1M18 -2V1" />
+            </g>
+            <text class="ht-bezeichnung" x="44" y="212" text-anchor="middle">Netz</text>
+            <text class="ht-wert @netzKlasse" x="86" y="183">@netzText</text>
 
             <!-- Haus -->
-            <path class="ht-symbol" d="M414 140L442 112L470 140M422 134V166H462V134M436 166V148H448V166" />
-            <text x="400" y="166" text-anchor="end">→ @Model.Watt(Model.Hausverbrauch)</text>
-            <text x="442" y="188" text-anchor="middle">Haus</text>
+            <g transform="translate(436 160)">
+                <circle class="ht-kreis ht-kreis-haus" r="34" />
+                <path class="ht-dunkel" d="M9 -19H14V-8H9Z" />
+                <path class="ht-wand" d="M-14 -4L0 -16L14 -4V18H-14Z" />
+                <path class="ht-dach" d="M-20 -1L0 -18L20 -1" />
+                <path class="ht-dunkel" d="M-9 18V5H-1V18Z" />
+                <rect class="ht-fenster" x="3" y="4" width="8" height="8" rx="1" />
+            </g>
+            <text class="ht-bezeichnung" x="436" y="212" text-anchor="middle">Haus</text>
+            <text class="ht-wert" x="394" y="183" text-anchor="end">→ @Model.Watt(Model.Hausverbrauch)</text>
 
-            <!-- Wärmepumpe -->
-            <path class="ht-symbol" d="M416 222h52v44h-52z" />
-            <circle class="ht-symbol" cx="442" cy="244" r="14" />
-            <path class="ht-symbol" d="M442 230V258M428 244H456" />
-            <text x="400" y="267" text-anchor="end">→ @Model.Watt(Model.Zahl("wp-leistung"))</text>
-            <text x="472" y="292" text-anchor="end">Wärmepumpe</text>
+            <!-- Wärmepumpe: Der Ventilator dreht sich, wenn sie läuft. -->
+            <g transform="translate(436 270)">
+                <circle class="ht-kreis ht-kreis-wp" r="34" />
+                <path class="ht-dunkel" d="M-17 15H-10V19H-17ZM10 15H17V19H10Z" />
+                <rect class="ht-geraet" x="-22" y="-16" width="44" height="32" rx="3" />
+                <circle class="ht-dunkel" cx="-6" cy="0" r="12.5" />
+                <g transform="translate(-6 0)">
+                    <g class="@(Model.Zahl("wp-leistung") > 100 ? "ht-ventilator ht-dreht" : "ht-ventilator")">
+                        <circle class="ht-ventilator-rand" r="11" />
+                        <path d="M0 0C-5 -3 -4 -10 1 -10C4 -8 3 -3 0 0Z" />
+                        <path transform="rotate(120)" d="M0 0C-5 -3 -4 -10 1 -10C4 -8 3 -3 0 0Z" />
+                        <path transform="rotate(240)" d="M0 0C-5 -3 -4 -10 1 -10C4 -8 3 -3 0 0Z" />
+                    </g>
+                </g>
+                <path class="ht-lamellen" d="M11 -9H18M11 -4H18M11 1H18" />
+                <circle class="ht-lampe" cx="14.5" cy="9" r="2" />
+            </g>
+            <text class="ht-bezeichnung" x="436" y="322" text-anchor="middle">Wärmepumpe</text>
+            <text class="ht-wert" x="394" y="293" text-anchor="end">→ @Model.Watt(Model.Zahl("wp-leistung"))</text>
         </svg>
     </section>
 </div>
