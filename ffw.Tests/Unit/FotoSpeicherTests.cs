@@ -1,6 +1,7 @@
 using System.Text;
 using ffw.Services;
 using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Metadata.Profiles.Exif;
 using SixLabors.ImageSharp.PixelFormats;
 
 namespace ffw.Tests.Unit;
@@ -74,6 +75,35 @@ public class FotoSpeicherTests : IDisposable
         {
             var anfang = (await File.ReadAllBytesAsync(pfad)).Take(3).ToArray();
             Assert.Equal(new byte[] { 0xFF, 0xD8, 0xFF }, anfang);
+        }
+    }
+
+    [Fact]
+    public async Task Aufnahmeort_und_andere_Metadaten_werden_entfernt_und_das_Bild_richtig_gedreht()
+    {
+        using var bild = new Image<Rgb24>(300, 200);
+        var exif = new ExifProfile();
+        exif.SetValue(ExifTag.GPSLatitudeRef, "N");
+        exif.SetValue(ExifTag.GPSLatitude, new Rational[] { new(48), new(55), new(12) });
+        exif.SetValue(ExifTag.Model, "Testhandy");
+        exif.SetValue(ExifTag.Orientation, (ushort)6); // hochkant aufgenommen
+        bild.Metadata.ExifProfile = exif;
+        var upload = new MemoryStream();
+        bild.SaveAsJpeg(upload);
+        upload.Position = 0;
+        Assert.NotNull(Image.Identify(upload).Metadata.ExifProfile);
+        upload.Position = 0;
+
+        var id = await _speicher.SpeichernAsync(upload);
+
+        Assert.NotNull(id);
+        foreach (var pfad in new[] { _speicher.PfadGross(id.Value), _speicher.PfadVorschau(id.Value) })
+        {
+            var info = Image.Identify(pfad);
+            Assert.Equal((200, 300), (info.Width, info.Height));
+            Assert.Null(info.Metadata.ExifProfile);
+            Assert.Null(info.Metadata.XmpProfile);
+            Assert.Null(info.Metadata.IptcProfile);
         }
     }
 

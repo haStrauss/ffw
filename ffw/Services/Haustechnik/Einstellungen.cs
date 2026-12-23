@@ -15,6 +15,9 @@ public sealed class HaustechnikEinstellungen
     /// <summary>Nach so vielen Minuten nimmt die Anwendung die Anforderung wieder zurück.</summary>
     public int WarmwasserMaxMinuten { get; set; } = 60;
 
+    /// <summary>Verzeichnis für den Merker einer offenen Warmwasser-Anforderung (leer: data/haustechnik neben der Anwendung).</summary>
+    public string? Speicherpfad { get; set; }
+
     /// <summary>So oft wird während einer Ladung die Temperatur geprüft.</summary>
     public int WarmwasserPruefSekunden { get; set; } = 30;
 }

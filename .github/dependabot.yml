@@ -23,3 +23,7 @@ updates:
     directory: "/ffw"
     schedule:
       interval: "weekly"
+    # Eine neue .NET-Hauptversion geht nur zusammen mit TargetFramework in den csproj-Dateien, also von Hand.
+    ignore:
+      - dependency-name: "dotnet/*"
+        update-types: [ "version-update:semver-major" ]
