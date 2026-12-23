@@ -90,6 +90,14 @@ jobs:
           echo "::error::Die Anwendung startet im Docker-Image nicht (siehe Log)."
           exit 1
 
+      - name: Haustechnik ohne Anmeldung nur über den lokalen Port
+        run: |
+          status() { curl --silent --output /dev/null --write-out '%{http_code}' "$@"; }
+          pruefen() { [ "$2" = "$3" ] && echo "ok: $1" || { echo "::error::$1: erwartet $2, bekommen $3"; exit 1; }; }
+          pruefen "lokal erreichbar" 200 "$(status http://127.0.0.1:8090/haustechnik)"
+          pruefen "lokal keine anderen Seiten" 404 "$(status http://127.0.0.1:8090/anmelden)"
+          pruefen "öffentlich nur mit Anmeldung" 302 "$(status -H 'X-Forwarded-Proto: https' -H 'X-Forwarded-Port: 8090' -H 'Host: 192.168.178.20:8090' http://127.0.0.1:8080/haustechnik)"
+
       - name: Datenverzeichnisse sind beschreibbar
         run: |
           docker compose exec -T web sh -c \

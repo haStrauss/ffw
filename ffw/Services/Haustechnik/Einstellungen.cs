@@ -6,6 +6,12 @@ public sealed class HaustechnikEinstellungen
     /// <summary>E-Mail des Benutzers, der die Seite zusätzlich zur Gruppe Haustechnik öffnen darf.</summary>
     public string? Benutzer { get; set; }
 
+    /// <summary>
+    /// Port, über den die Seite im Heimnetz ohne Anmeldung erreichbar ist (siehe <see cref="LokalerZugang"/>).
+    /// Er darf weder im Router freigegeben noch vom Reverse Proxy weitergeleitet werden. Leer: kein solcher Zugang.
+    /// </summary>
+    public int? LokalerPort { get; set; }
+
     public GeraetEinstellungen Waermepumpe { get; set; } = new();
     public GeraetEinstellungen Pv { get; set; } = new();
 

@@ -47,6 +47,7 @@ public sealed class AnwendungFixture : IAsyncLifetime
         Setzen("Dokumente__Speicherpfad", Path.Combine(_verzeichnis, "dokumente"));
         Setzen("DataProtection__Pfad", Path.Combine(_verzeichnis, "keys"));
         Setzen("Haustechnik__Benutzer", AdminEmail);
+        Setzen("Haustechnik__LokalerPort", "8090");
         Setzen("Haustechnik__Speicherpfad", Path.Combine(_verzeichnis, "haustechnik"));
         Setzen("Haustechnik__Waermepumpe__Host", "127.0.0.1");
         Setzen("Haustechnik__Waermepumpe__Port", Waermepumpe.Port.ToString(CultureInfo.InvariantCulture));

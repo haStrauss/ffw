@@ -6,6 +6,7 @@ namespace ffw.Services.Haustechnik;
 /// <summary>
 /// Die Haustechnik ist privat. Zugriff haben nur die Gruppe Haustechnik und die eine E-Mail-Adresse aus
 /// Haustechnik:Benutzer (unabhängig von deren Gruppe), andere Admins der Feuerwehr-Website dagegen nicht.
+/// Zu Hause geht es zusätzlich ohne Anmeldung, siehe <see cref="LokalerZugang"/>.
 /// </summary>
 public static class HaustechnikZugriff
 {

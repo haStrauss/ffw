@@ -52,8 +52,9 @@ builder.Services.AddAuthorization(options =>
     }
 
     options.AddPolicy(HaustechnikZugriff.Policy, policy => policy
-        .RequireAuthenticatedUser()
-        .RequireAssertion(kontext => HaustechnikZugriff.Erlaubt(kontext.User, haustechnik["Benutzer"])));
+        .RequireAssertion(kontext =>
+            (kontext.User.Identity?.IsAuthenticated == true && HaustechnikZugriff.Erlaubt(kontext.User, haustechnik["Benutzer"]))
+            || (kontext.Resource is HttpContext anfrage && LokalerZugang.IstLokal(anfrage))));
 });
 
 // Das Login-Cookie wird jede Minute (statt nur alle 30 Minuten) gegen die Datenbank geprüft und dabei neu aufgebaut.
@@ -103,7 +104,10 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
-app.UseHttpsRedirection();
+// Über den lokalen Port gibt es nur die Haustechnik. Muss vor dem Routing stehen.
+app.UseLokalerZugang(haustechnik.GetValue<int?>(nameof(HaustechnikEinstellungen.LokalerPort)));
+
+app.UseWhen(context => !LokalerZugang.IstLokal(context), zweig => zweig.UseHttpsRedirection());
 
 app.UseRouting();
 

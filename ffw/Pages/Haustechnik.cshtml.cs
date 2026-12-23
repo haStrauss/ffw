@@ -14,6 +14,9 @@ public class HaustechnikModel(HaustechnikDienst dienst, SignInManager<IdentityUs
     public Geraetestand Waermepumpe { get; private set; } = new([], null);
     public Geraetestand Pv { get; private set; } = new([], null);
 
+    /// <summary>Aufruf ohne Anmeldung aus dem Heimnetz: ansehen und Warmwasser starten ja, Temperaturen ändern nein.</summary>
+    public bool Lokal => LokalerZugang.IstLokal(HttpContext);
+
     /// <summary>Laufende oder in den letzten zwei Stunden beendete Ladung.</summary>
     public Warmwasserladung? Ladung
         => dienst.Ladung is { } l && (l.Ende is null || l.Ende > DateTimeOffset.UtcNow.AddHours(-2)) ? l : null;
@@ -75,8 +78,14 @@ public class HaustechnikModel(HaustechnikDienst dienst, SignInManager<IdentityUs
             Meldung = "Anforderung wurde beendet.";
         });
 
-    public Task<IActionResult> OnPostTemperaturenAsync(int ein, int aus)
-        => SchaltenAsync(async ct =>
+    public async Task<IActionResult> OnPostTemperaturenAsync(int ein, int aus)
+    {
+        if (Lokal)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        return await SchaltenAsync(async ct =>
         {
             if (WarmwasserRegeln.EingabeFehler(ein, aus) is { } fehler)
             {
@@ -91,6 +100,7 @@ public class HaustechnikModel(HaustechnikDienst dienst, SignInManager<IdentityUs
                 Hinweis = "Die Wärmepumpe hat die Temperaturen nicht wie gewünscht übernommen. Bitte die angezeigten Werte prüfen.";
             }
         });
+    }
 
     public async Task<IActionResult> OnPostLogoutAsync()
     {

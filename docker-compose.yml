@@ -9,6 +9,9 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:8080:8080"
+      # Haustechnik ohne Anmeldung, nur fürs Heimnetz. HAUSTECHNIK_LOKAL_IP ist die Adresse des Servers im Heimnetz (.env).
+      # Ohne Eintrag ist der Zugang nur auf dem Server selbst erreichbar. Port 8090 nie im Router freigeben und nie über den Reverse Proxy leiten!
+      - "${HAUSTECHNIK_LOKAL_IP:-127.0.0.1}:8090:8090"
     environment:
       - ConnectionStrings__DefaultConnection=Host=postgres-db;Database=ffwdb;Username=ffwuser;Password=${POSTGRES_PASSWORD}
       - Fotos__Speicherpfad=/app/data/fotos
@@ -22,6 +25,8 @@ services:
       - Haustechnik__Waermepumpe__Host=${WAERMEPUMPE_HOST:-}
       - Haustechnik__Pv__Host=${PV_HOST:-}
       - Haustechnik__Speicherpfad=/app/data/haustechnik
+      - Haustechnik__LokalerPort=8090
+      - ASPNETCORE_HTTP_PORTS=8080;8090
     volumes:
       - fotos:/app/data/fotos
       - dokumente:/app/data/dokumente
