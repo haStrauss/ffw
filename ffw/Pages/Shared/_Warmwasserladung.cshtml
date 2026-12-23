@@ -1,0 +1,46 @@
+@using System.Globalization
+@using ffw.Services.Haustechnik
+@model Warmwasserladung?
+@{
+    var de = CultureInfo.GetCultureInfo("de-DE");
+}
+@if (Model is { Zustand: Ladezustand.Laeuft } laufend)
+{
+    const double umfang = 2 * Math.PI * 52;
+    var bogen = (laufend.Anteil * umfang).ToString("0.#", CultureInfo.InvariantCulture);
+    var ganz = umfang.ToString("0.#", CultureInfo.InvariantCulture);
+    var jetzt = DateTimeOffset.UtcNow;
+    <div class="ht-ladung-anzeige" data-ladung="@laufend.Id" data-zustand="@laufend.Zustand">
+        <div class="ht-uhr">
+            <svg viewBox="0 0 120 120" aria-hidden="true">
+                <circle class="ht-uhr-spur" cx="60" cy="60" r="52" />
+                <circle class="ht-uhr-stand" cx="60" cy="60" r="52" transform="rotate(-90 60 60)" stroke-dasharray="@bogen @ganz" />
+            </svg>
+            <div><span>noch</span><strong>@laufend.Fehlend.ToString("0.0", de) °C</strong></div>
+        </div>
+        <div>
+            <p class="ht-ladung-titel">@(laufend.LaedtSeit is null ? "Angefordert, wartet auf die Wärmepumpe" : "Warmwasser wird geladen")</p>
+            <p>@laufend.Temperatur.ToString("0.0", de) °C von @laufend.Ziel.ToString("0", de) °C</p>
+            @if (laufend.Restdauer(jetzt) is { } rest)
+            {
+                <p>Noch etwa @Math.Max(1, (int)Math.Ceiling(rest.TotalMinutes)) Min.</p>
+            }
+            <p class="ht-name">Die Anforderung endet spätestens in @Math.Max(1, (int)Math.Ceiling((laufend.Bis - jetzt).TotalMinutes)) Minuten.</p>
+        </div>
+    </div>
+}
+else if (Model is { Ende: { } ende } beendet)
+{
+    var minuten = (int)(DateTimeOffset.UtcNow - ende).TotalMinutes;
+    var wann = minuten < 1 ? "gerade eben" : minuten == 1 ? "vor 1 Minute" : $"vor {minuten} Minuten";
+    <div class="alert @(beendet.Zustand == Ladezustand.Fertig ? "alert-success" : "alert-warning")" data-ladung="@beendet.Id" data-zustand="@beendet.Zustand">
+        @if (beendet.Zustand == Ladezustand.Fertig)
+        {
+            @:Die Warmwasserladung wurde @wann fertig, bei @beendet.Temperatur.ToString("0.0", de) °C.
+        }
+        else
+        {
+            @:Die Anforderung wurde @wann nach der Höchstdauer beendet, bei @beendet.Temperatur.ToString("0.0", de) °C statt @beendet.Ziel.ToString("0", de) °C.
+        }
+    </div>
+}

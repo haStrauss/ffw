@@ -145,3 +145,106 @@
 #ht-stand.ht-fehler {
     color: var(--ffw-rot);
 }
+
+/* Warmwasser-Kachel als Knopf: Die unsichtbare Fläche deckt die ganze Kachel ab. */
+.ht-klickbar {
+    position: relative;
+    transition: box-shadow .15s ease, border-color .15s ease;
+}
+
+.ht-klickbar:hover,
+.ht-klickbar:focus-within {
+    border-color: var(--ffw-rot);
+    box-shadow: 0 0 0 2px var(--ffw-rot);
+}
+
+.ht-zahnrad {
+    float: right;
+}
+
+.ht-flaeche {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    background: none;
+    border: 0;
+    cursor: pointer;
+}
+
+/* Popups */
+.ht-dialog {
+    width: min(26rem, calc(100vw - 2rem));
+    padding: 1.25rem;
+    border: 0;
+    border-top: 4px solid var(--ffw-rot);
+    border-radius: .5rem;
+    box-shadow: 0 1rem 3rem rgba(0, 0, 0, .35);
+}
+
+.ht-dialog::backdrop {
+    background: rgba(15, 26, 38, .55);
+}
+
+.ht-dialog h2 {
+    margin: 0 0 1rem;
+    font-size: 1.25rem;
+}
+
+.ht-dialog-knoepfe {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: .5rem;
+    margin-top: 1.25rem;
+}
+
+/* Fortschritt der Warmwasserladung */
+.ht-ladung-anzeige {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1.25rem;
+    margin-bottom: 1.25rem;
+}
+
+.ht-ladung-anzeige p {
+    margin: 0 0 .15rem;
+}
+
+.ht-ladung-titel {
+    font-weight: 600;
+}
+
+.ht-uhr {
+    position: relative;
+    width: 8.5rem;
+}
+
+.ht-uhr svg {
+    display: block;
+    fill: none;
+    stroke-width: 9;
+}
+
+.ht-uhr-spur {
+    stroke: #d5d9de;
+}
+
+.ht-uhr-stand {
+    stroke: var(--ffw-rot);
+}
+
+.ht-uhr > div {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-size: .9rem;
+}
+
+.ht-uhr strong {
+    font-size: 1.3rem;
+    line-height: 1.2;
+}

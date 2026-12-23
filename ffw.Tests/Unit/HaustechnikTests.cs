@@ -31,6 +31,33 @@ public class HaustechnikTests
     }
 
     [Theory]
+    [InlineData(32.2, 37, true)]
+    [InlineData(37, 37, false)]
+    [InlineData(41, 37, false)]
+    public void Ladung_startet_nur_unter_der_Einschalttemperatur(double temperatur, double ein, bool startet)
+        => Assert.Equal(startet, WarmwasserRegeln.StartHindernis(temperatur, ein) is null);
+
+    [Theory]
+    [InlineData(37, 42, true)]
+    [InlineData(42, 42, false)]
+    [InlineData(10, 42, false)]
+    [InlineData(50, 75, false)]
+    public void Temperaturen_werden_geprueft(int ein, int aus, bool gueltig)
+        => Assert.Equal(gueltig, WarmwasserRegeln.EingabeFehler(ein, aus) is null);
+
+    [Fact]
+    public void Restdauer_folgt_aus_dem_bisherigen_Anstieg()
+    {
+        var start = DateTimeOffset.UnixEpoch;
+        var ladung = new Warmwasserladung(Guid.Empty, start, start.AddHours(1), 32, 32, 42);
+        Assert.Null(ladung.Restdauer(start.AddMinutes(5)));
+
+        ladung = ladung with { Temperatur = 37 };
+        Assert.Equal(0.5, ladung.Anteil);
+        Assert.Equal(TimeSpan.FromMinutes(20), ladung.Restdauer(start.AddMinutes(20)));
+    }
+
+    [Theory]
     [InlineData("ich@example.org", "Ich@Example.org", true)]
     [InlineData("andere@example.org", "ich@example.org", false)]
     [InlineData("ich@example.org", "", false)]
