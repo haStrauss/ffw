@@ -80,7 +80,8 @@
         aus.setCustomValidity(zuNah ? `Die Ausschalttemperatur muss mindestens ${abstand} °C über der Einschalttemperatur liegen.` : '');
     }
 
-    temperaturen.addEventListener('input', abstandPruefen);
+    // Beim Zugang ohne Anmeldung gibt es dieses Popup nicht.
+    temperaturen?.addEventListener('input', abstandPruefen);
 
     function temperaturenOeffnen() {
         const kachel = document.getElementById('ht-warmwasser-knopf');
