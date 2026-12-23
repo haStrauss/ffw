@@ -74,8 +74,6 @@
 
 </div>
 
-@if (!Model.Lokal)
-{
 <dialog class="ht-dialog" id="ht-temperaturen" aria-labelledby="ht-temperaturen-titel">
     <form method="post" asp-page-handler="Temperaturen" data-abstand="@WarmwasserRegeln.Abstand">
         <h2 id="ht-temperaturen-titel">Warmwasserladung</h2>
@@ -91,16 +89,12 @@
         </div>
     </form>
 </dialog>
-}
 
 <dialog class="ht-dialog" id="ht-hinweis" aria-labelledby="ht-hinweis-titel" open="@(!string.IsNullOrEmpty(Model.Hinweis))">
     <h2 id="ht-hinweis-titel">Hinweis</h2>
     <p id="ht-hinweis-text">@Model.Hinweis</p>
     <div class="ht-dialog-knoepfe">
-        @if (!Model.Lokal)
-        {
-            <button type="button" class="btn btn-outline-secondary" data-temperaturen>Temperaturen einstellen</button>
-        }
+        <button type="button" class="btn btn-outline-secondary" data-temperaturen>Temperaturen einstellen</button>
         <button type="button" class="btn btn-danger" data-schliessen autofocus>OK</button>
     </div>
 </dialog>
