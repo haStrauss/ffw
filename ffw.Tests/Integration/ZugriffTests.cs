@@ -28,6 +28,7 @@ public class ZugriffTests(AnwendungFixture app)
     [InlineData("/dokumente")]
     [InlineData("/benutzer")]
     [InlineData("/konto")]
+    [InlineData("/haustechnik")]
     public async Task Geschuetzte_Seiten_leiten_Besucher_zur_Anmeldung(string pfad)
     {
         var antwort = await app.NeuerClient().GetAsync(pfad);

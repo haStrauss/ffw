@@ -1,5 +1,6 @@
 using ffw.Data;
 using ffw.Services;
+using ffw.Services.Haustechnik;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -16,6 +17,12 @@ builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connect
 builder.Services.AddSingleton<FotoSpeicher>();
 builder.Services.AddSingleton<DokumentSpeicher>();
 builder.Services.AddScoped<LoeschspielBestenliste>();
+
+// Private Haustechnik (Wärmepumpe und PV per Modbus).
+var haustechnik = builder.Configuration.GetSection("Haustechnik");
+builder.Services.Configure<HaustechnikEinstellungen>(haustechnik);
+builder.Services.AddSingleton<HaustechnikDienst>();
+builder.Services.AddHostedService(dienste => dienste.GetRequiredService<HaustechnikDienst>());
 
 // Anmeldung per E-Mail und Passwort. Es gibt bewusst keine Registrierung:
 // Benutzer werden nur über Admin:Email / Admin:Password angelegt (siehe DatenbankInitialisierer).
@@ -43,6 +50,10 @@ builder.Services.AddAuthorization(options =>
             .RequireAuthenticatedUser()
             .RequireClaim(Rechte.ClaimTyp, recht));
     }
+
+    options.AddPolicy(HaustechnikZugriff.Policy, policy => policy
+        .RequireAuthenticatedUser()
+        .RequireAssertion(kontext => HaustechnikZugriff.Erlaubt(kontext.User.Identity?.Name, haustechnik["Benutzer"])));
 });
 
 // Das Login-Cookie wird jede Minute (statt nur alle 30 Minuten) gegen die Datenbank geprüft und dabei neu aufgebaut.

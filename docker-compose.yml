@@ -17,6 +17,10 @@ services:
       - ASPNETCORE_FORWARDEDHEADERS_ENABLED=true
       - Admin__Email=${ADMIN_EMAIL:-}
       - Admin__Password=${ADMIN_PASSWORD:-}
+      # Private Haustechnik: Werte aus der .env auf dem Server, nie ins Repository.
+      - Haustechnik__Benutzer=${HAUSTECHNIK_EMAIL:-}
+      - Haustechnik__Waermepumpe__Host=${WAERMEPUMPE_HOST:-}
+      - Haustechnik__Pv__Host=${PV_HOST:-}
     volumes:
       - fotos:/app/data/fotos
       - dokumente:/app/data/dokumente
