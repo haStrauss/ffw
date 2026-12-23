@@ -31,6 +31,15 @@ public class HaustechnikModel(HaustechnikDienst dienst) : PageModel
 
     public string Temperatur(string schluessel) => Text(Zahl(schluessel), "0.0", "°C");
 
+    /// <summary>
+    /// Verbrauch des Hauses ohne Wärmepumpe. Der Wechselrichter misst beides zusammen. Da die Geräte nacheinander
+    /// abgefragt werden, kann die Differenz kurz negativ werden, dann gilt 0.
+    /// </summary>
+    public double? Hausverbrauch
+        => Zahl("verbrauch") is { } gesamt && Zahl("wp-leistung") is { } waermepumpe ? Math.Max(0, gesamt - waermepumpe) : null;
+
+    public string Kilowatt(string schluessel) => Text(Zahl(schluessel), "0.0", "kW");
+
     public string Watt(double? wert) => Text(wert, "0", "W");
 
     public string Grad(string schluessel) => Text(Zahl(schluessel), "0", "°C");
