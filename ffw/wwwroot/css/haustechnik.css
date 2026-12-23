@@ -128,3 +128,20 @@
 .ht-ladung {
     fill: #1b7a3d;
 }
+
+.ht-aktualisieren {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem 1rem;
+    margin-bottom: 1rem;
+}
+
+#ht-stand {
+    font-size: .9rem;
+    color: #5c636a;
+}
+
+#ht-stand.ht-fehler {
+    color: var(--ffw-rot);
+}
