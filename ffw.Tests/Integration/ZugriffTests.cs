@@ -57,6 +57,8 @@ public class ZugriffTests(AnwendungFixture app)
     [InlineData(Rollen.Redakteur, "/dokumente")]
     [InlineData(Rollen.Admin, "/fotos")]
     [InlineData(Rollen.Admin, "/benutzer")]
+    [InlineData(Rollen.Haustechnik, "/haustechnik")]
+    [InlineData(Rollen.Haustechnik, "/konto")]
     [InlineData(null, "/konto")]
     public async Task Erlaubte_Seiten_werden_angezeigt(string? rolle, string pfad)
     {
@@ -70,6 +72,11 @@ public class ZugriffTests(AnwendungFixture app)
     [Theory]
     [InlineData(Rollen.Mitglied, "/benutzer")]
     [InlineData(Rollen.Redakteur, "/benutzer")]
+    [InlineData(Rollen.Haustechnik, "/fotos")]
+    [InlineData(Rollen.Haustechnik, "/dokumente")]
+    [InlineData(Rollen.Haustechnik, "/benutzer")]
+    [InlineData(Rollen.Admin, "/haustechnik")]
+    [InlineData(Rollen.Mitglied, "/haustechnik")]
     [InlineData(null, "/fotos")]
     [InlineData(null, "/dokumente")]
     [InlineData(null, "/benutzer")]

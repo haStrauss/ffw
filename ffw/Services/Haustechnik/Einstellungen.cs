@@ -1,9 +1,9 @@
 namespace ffw.Services.Haustechnik;
 
-/// <summary>Abschnitt "Haustechnik" der Konfiguration. Ohne Benutzer ist die Seite für niemanden erreichbar.</summary>
+/// <summary>Abschnitt "Haustechnik" der Konfiguration. Zugriff regelt <see cref="HaustechnikZugriff"/>.</summary>
 public sealed class HaustechnikEinstellungen
 {
-    /// <summary>E-Mail des einzigen Benutzers, der die Seite öffnen darf.</summary>
+    /// <summary>E-Mail des Benutzers, der die Seite zusätzlich zur Gruppe Haustechnik öffnen darf.</summary>
     public string? Benutzer { get; set; }
 
     public GeraetEinstellungen Waermepumpe { get; set; } = new();

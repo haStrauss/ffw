@@ -35,7 +35,7 @@ builder.Services
         options.Lockout.MaxFailedAccessAttempts = 5;
         options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
     })
-    .AddRoles<IdentityRole>()                       // Rechtegruppen (Admin, Redakteur, Mitglied)
+    .AddRoles<IdentityRole>()                       // Rechtegruppen (Admin, Redakteur, Mitglied, Haustechnik)
     .AddEntityFrameworkStores<AppDbContext>()
     .AddSignInManager()
     .AddDefaultTokenProviders()                     // u. a. Authenticator-App (TOTP) für die Zwei-Faktor-Anmeldung
@@ -44,7 +44,7 @@ builder.Services
 // Jedes Recht ist eine Policy. Die Rechte hängen als Claims an den Rollen (siehe DatenbankInitialisierer).
 builder.Services.AddAuthorization(options =>
 {
-    foreach (var recht in Rechte.Alle)
+    foreach (var recht in Rechte.Alle.Where(r => r != HaustechnikZugriff.Policy))
     {
         options.AddPolicy(recht, policy => policy
             .RequireAuthenticatedUser()
@@ -53,7 +53,7 @@ builder.Services.AddAuthorization(options =>
 
     options.AddPolicy(HaustechnikZugriff.Policy, policy => policy
         .RequireAuthenticatedUser()
-        .RequireAssertion(kontext => HaustechnikZugriff.Erlaubt(kontext.User.Identity?.Name, haustechnik["Benutzer"])));
+        .RequireAssertion(kontext => HaustechnikZugriff.Erlaubt(kontext.User, haustechnik["Benutzer"])));
 });
 
 // Das Login-Cookie wird jede Minute (statt nur alle 30 Minuten) gegen die Datenbank geprüft und dabei neu aufgebaut.
