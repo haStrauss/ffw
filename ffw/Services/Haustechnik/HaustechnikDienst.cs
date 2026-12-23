@@ -22,7 +22,8 @@ public sealed class HaustechnikDienst(IOptions<HaustechnikEinstellungen> optione
     private CancellationTokenSource? _ueberwachung;
 
     // Betriebsart der Wärmepumpe (Register 1090): 0 aus, 1 heizen, 2 kühlen, 4 Warmwasser, 8 abtauen.
-    private const int BetriebsartWarmwasser = 4;
+    public const int BetriebsartHeizen = 1;
+    public const int BetriebsartWarmwasser = 4;
     private const int BetriebsartAbtauen = 8;
 
     /// <summary>Die zuletzt über die Seite gestartete Ladung, auch wenn sie schon fertig ist.</summary>
