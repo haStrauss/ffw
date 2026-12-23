@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
 using ffw.Data;
@@ -27,6 +28,9 @@ public sealed class AnwendungFixture : IAsyncLifetime
 
     public WebApplicationFactory<Program> Anwendung { get; private set; } = null!;
 
+    /// <summary>Beantwortet die Modbus-Anfragen der Haustechnik-Seite.</summary>
+    public WaermepumpeAttrappe Waermepumpe { get; } = new();
+
     public async Task InitializeAsync()
     {
         await _datenbank.StartAsync();
@@ -42,9 +46,10 @@ public sealed class AnwendungFixture : IAsyncLifetime
         Setzen("Fotos__Speicherpfad", Path.Combine(_verzeichnis, "fotos"));
         Setzen("Dokumente__Speicherpfad", Path.Combine(_verzeichnis, "dokumente"));
         Setzen("DataProtection__Pfad", Path.Combine(_verzeichnis, "keys"));
-        // Ohne Adresse der Geräte: Die Haustechnik-Seite ist erreichbar, fragt aber nichts ab.
         Setzen("Haustechnik__Benutzer", AdminEmail);
         Setzen("Haustechnik__Speicherpfad", Path.Combine(_verzeichnis, "haustechnik"));
+        Setzen("Haustechnik__Waermepumpe__Host", "127.0.0.1");
+        Setzen("Haustechnik__Waermepumpe__Port", Waermepumpe.Port.ToString(CultureInfo.InvariantCulture));
 
         Anwendung = new WebApplicationFactory<Program>();
 
@@ -59,6 +64,7 @@ public sealed class AnwendungFixture : IAsyncLifetime
             await Anwendung.DisposeAsync();
         }
 
+        Waermepumpe.Dispose();
         await _datenbank.DisposeAsync();
 
         foreach (var (name, wert) in _alteUmgebung)
@@ -118,6 +124,36 @@ public sealed class AnwendungFixture : IAsyncLifetime
         return client;
     }
 
+    /// <summary>Schickt ein Formular der Seite ab (asp-page-handler), so wie der Browser inklusive Antiforgery-Token.</summary>
+    public static async Task<HttpResponseMessage> FormularAsync(
+        HttpClient client, string seite, string handler, params (string Name, string Wert)[] felder)
+    {
+        var inhalt = felder.ToDictionary(f => f.Name, f => f.Wert);
+        inhalt["__RequestVerificationToken"] = TokenAus(await client.GetStringAsync(seite));
+        return await client.PostAsync($"{seite}?handler={handler}", new FormUrlEncodedContent(inhalt));
+    }
+
+    /// <summary>Lädt Dateien über das Upload-Formular der Seite in einen neuen oder gleichnamigen Oberpunkt hoch.</summary>
+    public static async Task<HttpResponseMessage> HochladenAsync(
+        HttpClient client, string seite, string oberpunkt, params (string Name, byte[] Inhalt)[] dateien)
+    {
+        using var formular = new MultipartFormDataContent
+        {
+            { new StringContent(TokenAus(await client.GetStringAsync(seite))), "__RequestVerificationToken" },
+            { new StringContent(oberpunkt), "neueKategorie" },
+        };
+        foreach (var (name, inhalt) in dateien)
+        {
+            formular.Add(new ByteArrayContent(inhalt), "dateien", name);
+        }
+
+        return await client.PostAsync(seite + "?handler=Upload", formular);
+    }
+
+    /// <summary>Der Inhalt der Seite, so wie man ihn liest (Umlaute nicht als HTML-Zeichen).</summary>
+    public static async Task<string> SeitentextAsync(HttpClient client, string pfad)
+        => WebUtility.HtmlDecode(await client.GetStringAsync(pfad));
+
     public static string TokenAus(string html)
     {
         var treffer = Regex.Match(html, "<input[^>]*name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"");
@@ -130,6 +166,20 @@ public sealed class AnwendungFixture : IAsyncLifetime
     }
 
     // --- Testdaten ---
+
+    /// <summary>Direkter Zugriff auf die Datenbank, um das Ergebnis einer Aktion zu prüfen.</summary>
+    public async Task<T> DatenbankAsync<T>(Func<AppDbContext, Task<T>> abfrage)
+    {
+        using var scope = Anwendung.Services.CreateScope();
+        return await abfrage(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+    }
+
+    /// <summary>Direkter Zugriff auf die Benutzer, am Formular vorbei.</summary>
+    public async Task<T> BenutzerAsync<T>(Func<UserManager<IdentityUser>, Task<T>> abfrage)
+    {
+        using var scope = Anwendung.Services.CreateScope();
+        return await abfrage(scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>());
+    }
 
     /// <summary>Legt einen Benutzer mit dem Standard-Passwort an. Mit rolle = null gehört er zu keiner Gruppe.</summary>
     public async Task<string> BenutzerAnlegenAsync(string? rolle)
