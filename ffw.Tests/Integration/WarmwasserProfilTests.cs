@@ -16,7 +16,11 @@ public sealed class WarmwasserProfilTests(AnwendungFixture app) : IAsyncLifetime
 
     private IWarmwasserProfilSpeicher Speicher => app.Anwendung.Services.GetRequiredService<IWarmwasserProfilSpeicher>();
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public Task InitializeAsync()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(AlteDatei)!);
+        return Task.CompletedTask;
+    }
 
     /// <summary>Danach ist der Zeitplan wieder leer, damit er in anderen Tests nichts startet.</summary>
     public async Task DisposeAsync()
