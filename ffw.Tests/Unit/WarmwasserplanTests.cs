@@ -55,6 +55,10 @@ public class WarmwasserplanTests
     }
 
     [Fact]
+    public void Vereinigt_enthaelt_alle_Stunden()
+        => Assert.Equal(Plan((0, 5), (3, 10), (6, 23)).ToString(), Warmwasserplan.Vereinigt([Plan((0, 5), (3, 10)), Plan((3, 10), (6, 23))]).ToString());
+
+    [Fact]
     public void Nur_vollstaendige_Plaene_werden_gelesen()
     {
         Assert.Null(Warmwasserplan.Lesen(null));
@@ -101,14 +105,23 @@ public sealed class WarmwasserplanDienstTests : WarmwasserladungBasis
         public Task<IReadOnlyList<Zeitplanprofil>> LadenAsync(CancellationToken ct)
             => Task.FromResult<IReadOnlyList<Zeitplanprofil>>([Zeitplanprofil.Haus(Plan), .. Andere]);
 
-        public Task HausplanSpeichernAsync(Warmwasserplan plan, CancellationToken ct)
+        public Task SpeichernAsync(Zeitplanprofil profil, CancellationToken ct)
         {
             if (Kaputt)
             {
                 throw new InvalidOperationException("Datenbank nicht erreichbar");
             }
 
-            Plan = plan;
+            if (profil.BenutzerId is null)
+            {
+                Plan = profil.Plan;
+            }
+            else
+            {
+                Andere.RemoveAll(p => p.BenutzerId == profil.BenutzerId);
+                Andere.Add(profil);
+            }
+
             return Task.CompletedTask;
         }
     }
@@ -270,29 +283,27 @@ public sealed class WarmwasserplanDienstTests : WarmwasserladungBasis
         using var danach = NeuerZeitplan();
         await danach.StartAsync(default);
 
-        Assert.Equal(_zeitplan.Stand(ZehnUhr).Plan.ToString(), danach.Stand(ZehnUhr).Plan.ToString());
+        Assert.Equal(_zeitplan.Profil(null)!.Plan.ToString(), danach.Profil(null)!.Plan.ToString());
         await danach.StopAsync(default);
     }
 
     [Fact]
     public async Task Scheitert_das_Speichern_gilt_der_alte_Plan_weiter()
     {
-        var bisher = _zeitplan.Stand(ZehnUhr).Plan;
+        var bisher = _zeitplan.Profil(null)!.Plan;
         _speicher.Kaputt = true;
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => _zeitplan.SpeichernAsync(WarmwasserplanTests.Immer, default));
 
-        Assert.Equal(bisher.ToString(), _zeitplan.Stand(ZehnUhr).Plan.ToString());
+        Assert.Equal(bisher.ToString(), _zeitplan.Profil(null)!.Plan.ToString());
     }
 
     // --- Mehrere Zeitpläne ---
 
-    // Der echte Takt des Dienstes prüft mit der heutigen Uhrzeit. Er wird gleich wieder beendet, die Zeitpläne bleiben geladen.
     private async Task LadenAsync(params Zeitplanprofil[] andere)
     {
         _speicher.Andere.AddRange(andere);
-        await _zeitplan.StartAsync(default);
-        await _zeitplan.StopAsync(default);
+        await _zeitplan.LadenAsync(default);
     }
 
     private static Zeitplanprofil Profil(string name, int ab, int bis, params int[] stunden)
@@ -389,4 +400,63 @@ public sealed class WarmwasserplanDienstTests : WarmwasserladungBasis
 
     [Fact]
     public void Ohne_Zeitplan_gibt_es_kein_Ziel() => Assert.Null(Zeitplanprofil.Hoechste([], new(37, 42)));
+
+    [Fact]
+    public async Task Wer_keinen_Zugriff_mehr_hat_startet_nichts_und_wird_nicht_angezeigt()
+    {
+        await LadenAsync(Profil("Anna", 40, 46, 14) with { Aktiv = false });
+
+        await PruefenAsync(240, 260);
+
+        Assert.Empty(Pumpe.Geschrieben);
+        Assert.Equal("Haus", Assert.Single(_zeitplan.Stand(ZehnUhr).Profile).Name);
+
+        // Die Farbe bleibt trotzdem vergeben, der Zugriff kann ja wiederkommen.
+        Assert.Contains("Anna", _zeitplan.VergebeneFarben("Bernd"));
+    }
+
+    // --- Angaben eines Benutzers ---
+
+    private static readonly Zeitplanprofil Clara = new("c", "Clara", "blau", WarmwasserplanTests.Plan((3, 10)), new(40, 46));
+
+    [Fact]
+    public async Task Ein_gespeichertes_Profil_gilt_sofort_und_laesst_sich_aendern()
+    {
+        Assert.Null(await _zeitplan.SpeichernAsync(Clara, default));
+        Assert.Null(await _zeitplan.SpeichernAsync(Clara with { Name = "Clara S.", Farbe = "rot" }, default));
+
+        Assert.Equal(new[] { "Haus", "Clara S." }, _zeitplan.Stand(ZehnUhr).Profile.Select(p => p.Name).ToArray());
+        await PruefenAsync(0, 10);
+        Assert.Equal(46.0, Dienst.Ladung!.Ziel);
+    }
+
+    [Theory]
+    [InlineData("", "rot", 40, 46, "Der Name muss")]
+    [InlineData("Ein viel zu langer Name für diese Seite", "rot", 40, 46, "Der Name muss")]
+    [InlineData("haus", "rot", 40, 46, "gibt es schon")]
+    [InlineData("CLARA", "rot", 40, 46, "gibt es schon")]
+    [InlineData("Dora", "blau", 40, 46, "schon jemand anderes")]
+    [InlineData("Dora", "gruen", 40, 46, "Bitte eine Farbe")]
+    [InlineData("Dora", "", 40, 46, "Bitte eine Farbe")]
+    [InlineData("Dora", "rot", 40, 49, "Ausschalttemperatur")]
+    [InlineData("Dora", "rot", 45, 46, "mindestens 2 °C")]
+    public async Task Unpassende_Angaben_werden_abgelehnt(string name, string farbe, int ab, int bis, string meldung)
+    {
+        await _zeitplan.SpeichernAsync(Clara, default);
+
+        var fehler = await _zeitplan.SpeichernAsync(new Zeitplanprofil("d", name, farbe, Warmwasserplan.Leer, new(ab, bis)), default);
+
+        Assert.Contains(meldung, fehler);
+        Assert.Null(_zeitplan.Profil("d"));
+    }
+
+    [Fact]
+    public void Farben_sind_eindeutig_und_Gruen_bleibt_dem_Haus()
+    {
+        var alle = Planfarbe.Waehlbar.Append(Planfarbe.Haus).ToList();
+
+        Assert.Equal(alle.Count, alle.Select(f => f.Kennung).Distinct().Count());
+        Assert.Equal(alle.Count, alle.Select(f => f.Hex).Distinct().Count());
+        Assert.Equal("#6b9a2f", Planfarbe.HexVon("gruen"));
+    }
 }

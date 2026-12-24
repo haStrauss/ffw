@@ -437,6 +437,10 @@
 
 .ht-tage button[aria-pressed="true"] {
     color: #fff;
+    background: var(--ffw-dunkel);
+}
+
+.ht-haus .ht-tage button[aria-pressed="true"] {
     background: #4d7c1f;
 }
 
@@ -454,7 +458,7 @@
     width: .4rem;
     height: .4rem;
     margin-top: -.2rem;
-    background: #6b9a2f;
+    background: var(--farbe);
     border-radius: 50%;
 }
 
@@ -475,28 +479,25 @@
     /* Ziehen soll Stunden markieren statt zu scrollen. */
     touch-action: none;
     fill: #d3d3d3;
-}
-
-.ht-rad-stunde[aria-disabled="true"] {
-    cursor: default;
-    touch-action: auto;
-}
-
-.ht-rad-stunde path {
     stroke: #fff;
     stroke-width: 4;
 }
 
 .ht-rad-stunde[aria-checked="true"] {
-    fill: #6b9a2f;
+    fill: var(--farbe);
 }
 
-.ht-rad-stunde:focus-visible path:first-child {
+.ht-rad-stunde:focus-visible {
     stroke: var(--ffw-dunkel);
 }
 
-/* Die laufende Stunde ist im inneren Ring dunkel. */
-.ht-rad-stunde.ht-jetzt .ht-rad-ring {
+/* Ein Ring je anderem Zeitplan, die Farbe setzt das Script. */
+.ht-rad-ring {
+    fill: #e2e2e2;
+}
+
+/* Strich an der laufenden Stunde */
+.ht-rad-jetzt {
     fill: var(--ffw-dunkel);
 }
 
@@ -522,12 +523,85 @@
 
 @media (hover: hover) {
     .ht-rad-stunde:hover {
-        fill: #bfc4c9;
+        filter: brightness(.9);
     }
+}
 
-    .ht-rad-stunde[aria-checked="true"]:hover {
-        fill: #5c8727;
-    }
+/* Legende: wem welche Farbe gehört */
+.ht-legende {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem 1.25rem;
+    margin: .75rem 0 .25rem;
+    padding: 0;
+    list-style: none;
+}
+
+.ht-legende li {
+    overflow-wrap: anywhere;
+}
+
+.ht-legende li::before {
+    content: "";
+    display: inline-block;
+    width: .9rem;
+    height: .9rem;
+    margin-right: .4rem;
+    vertical-align: -.1rem;
+    background: var(--farbe);
+    border-radius: .2rem;
+}
+
+/* Eigene Temperaturen, Name und Farbe */
+.ht-profil {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: .75rem 1rem;
+    margin: .5rem 0 1rem;
+}
+
+.ht-profil-name,
+.ht-profil fieldset {
+    grid-column: 1 / -1;
+}
+
+.ht-profil .form-label {
+    margin-bottom: .25rem;
+    font-size: 1rem;
+}
+
+.ht-farben {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .6rem;
+}
+
+.ht-farben input {
+    display: block;
+    width: 2.1rem;
+    height: 2.1rem;
+    margin: 0;
+    appearance: none;
+    background: var(--farbe);
+    border: 3px solid #fff;
+    border-radius: 50%;
+    outline: 1px solid #ced4da;
+    cursor: pointer;
+}
+
+.ht-farben input:checked {
+    outline: 3px solid var(--ffw-dunkel);
+}
+
+.ht-farben input:focus-visible {
+    box-shadow: 0 0 0 6px rgba(43, 127, 196, .5);
+}
+
+/* Schon vergeben: blass und durchgestrichen */
+.ht-farben input:disabled {
+    background: linear-gradient(135deg, transparent 46%, #33414f 46% 54%, transparent 54%), var(--farbe);
+    opacity: .3;
+    cursor: not-allowed;
 }
 
 @media (max-width: 30rem) {

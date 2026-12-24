@@ -1,0 +1,33 @@
+@using ffw.Services.Haustechnik
+@model HaustechnikModel
+@{
+    var eigenes = Model.Eigenes;
+    var vergeben = Model.VergebeneFarben;
+}
+<div class="ht-profil">
+    <div>
+        <label class="form-label" for="ht-plan-ein">Lädt ab (°C)</label>
+        <input class="form-control" type="number" id="ht-plan-ein" name="ein" value="@eigenes.Temperaturen?.Ab" required min="@WarmwasserRegeln.EinMin" max="@WarmwasserRegeln.EinMax" step="1" inputmode="numeric" />
+    </div>
+    <div>
+        <label class="form-label" for="ht-plan-aus">Lädt bis (°C)</label>
+        <input class="form-control" type="number" id="ht-plan-aus" name="aus" value="@eigenes.Temperaturen?.Bis" required min="@WarmwasserRegeln.AusMin" max="@WarmwasserRegeln.AusMax" step="1" inputmode="numeric" />
+    </div>
+    <div class="ht-profil-name">
+        <label class="form-label" for="ht-plan-name">Mein Name (sehen alle)</label>
+        <input class="form-control" type="text" id="ht-plan-name" name="name" value="@eigenes.Name" required maxlength="@Zeitplanprofil.MaxName" autocomplete="nickname" />
+    </div>
+    <fieldset>
+        <legend class="form-label">Meine Farbe</legend>
+        <div class="ht-farben">
+            @foreach (var farbe in Planfarbe.Waehlbar)
+            {
+                var belegt = vergeben.Contains(farbe.Kennung);
+                var text = belegt ? farbe.Name + ", schon vergeben" : farbe.Name;
+                <label title="@text" style="--farbe: @farbe.Hex">
+                    <input type="radio" name="farbe" value="@farbe.Kennung" data-hex="@farbe.Hex" aria-label="@text" required checked="@(farbe.Kennung == eigenes.Farbe)" disabled="@belegt" />
+                </label>
+            }
+        </div>
+    </fieldset>
+</div>

@@ -46,9 +46,9 @@
     <button type="button" class="btn btn-link px-0 mt-2" id="ht-signal" hidden>Signalton für „fertig“ einschalten</button>
     <div class="ht-zeitplan">
         <div data-live="zeitplan">
-            <partial name="_Warmwasserzeitplan" model="Model.Zeitplan" />
+            <partial name="_Warmwasserzeitplan" model="Model" />
         </div>
-        <button type="button" class="btn btn-outline-secondary" id="ht-zeitplan-knopf" aria-haspopup="dialog">Zeitplan @(Model.Lokal ? "bearbeiten" : "ansehen")</button>
+        <button type="button" class="btn btn-outline-secondary" id="ht-zeitplan-knopf" aria-haspopup="dialog">@(Model.Lokal ? "Zeitplan bearbeiten" : "Mein Zeitplan")</button>
     </div>
 </section>
 
@@ -80,25 +80,28 @@
 
 </div>
 
-<dialog class="ht-dialog" id="ht-temperaturen" aria-labelledby="ht-temperaturen-titel">
-    <form method="post" asp-page-handler="Temperaturen" data-abstand="@WarmwasserRegeln.Abstand">
-        <h2 id="ht-temperaturen-titel">Warmwasserladung</h2>
-        <label class="form-label" for="ht-ein">Einschalttemperatur (°C)</label>
-        <input class="form-control" type="number" id="ht-ein" name="ein" required min="@WarmwasserRegeln.EinMin" max="@WarmwasserRegeln.EinMax" step="1" inputmode="numeric" />
-        <p class="form-text">Fällt das Warmwasser darunter, beginnt die Wärmepumpe zu laden. Mindestens @WarmwasserRegeln.EinMin °C.</p>
-        <label class="form-label" for="ht-aus">Ausschalttemperatur (°C)</label>
-        <input class="form-control" type="number" id="ht-aus" name="aus" required min="@WarmwasserRegeln.AusMin" max="@WarmwasserRegeln.AusMax" step="1" inputmode="numeric" />
-        <p class="form-text">Bis zu dieser Temperatur wird geladen. Höchstens @WarmwasserRegeln.AusMax °C und mindestens @WarmwasserRegeln.Abstand °C über der Einschalttemperatur.</p>
-        <div class="ht-dialog-knoepfe">
-            <button type="button" class="btn btn-outline-secondary" data-schliessen>Abbrechen</button>
-            <button type="submit" class="btn btn-danger">Speichern</button>
-        </div>
-    </form>
-</dialog>
+@if (Model.Lokal)
+{
+    <dialog class="ht-dialog" id="ht-temperaturen" aria-labelledby="ht-temperaturen-titel">
+        <form method="post" asp-page-handler="Temperaturen" data-abstand="@WarmwasserRegeln.Abstand">
+            <h2 id="ht-temperaturen-titel">Warmwasserladung</h2>
+            <label class="form-label" for="ht-ein">Einschalttemperatur (°C)</label>
+            <input class="form-control" type="number" id="ht-ein" name="ein" required min="@WarmwasserRegeln.EinMin" max="@WarmwasserRegeln.EinMax" step="1" inputmode="numeric" />
+            <p class="form-text">Fällt das Warmwasser darunter, beginnt die Wärmepumpe zu laden. Mindestens @WarmwasserRegeln.EinMin °C.</p>
+            <label class="form-label" for="ht-aus">Ausschalttemperatur (°C)</label>
+            <input class="form-control" type="number" id="ht-aus" name="aus" required min="@WarmwasserRegeln.AusMin" max="@WarmwasserRegeln.AusMax" step="1" inputmode="numeric" />
+            <p class="form-text">Bis zu dieser Temperatur wird geladen. Höchstens @WarmwasserRegeln.AusMax °C und mindestens @WarmwasserRegeln.Abstand °C über der Einschalttemperatur.</p>
+            <div class="ht-dialog-knoepfe">
+                <button type="button" class="btn btn-outline-secondary" data-schliessen>Abbrechen</button>
+                <button type="submit" class="btn btn-danger">Speichern</button>
+            </div>
+        </form>
+    </dialog>
+}
 
-<dialog class="ht-dialog ht-dialog-breit" id="ht-zeitplan" aria-labelledby="ht-zeitplan-titel" data-nur-ansehen="@(Model.Lokal ? "false" : "true")">
-    <form method="post" asp-page-handler="Zeitplan">
-        <h2 id="ht-zeitplan-titel">Zeitplan für das Warmwasser</h2>
+<dialog class="ht-dialog ht-dialog-breit @(Model.Lokal ? "ht-haus" : null)" id="ht-zeitplan" aria-labelledby="ht-zeitplan-titel">
+    <form method="post" asp-page-handler="Zeitplan" data-abstand="@WarmwasserRegeln.Abstand">
+        <h2 id="ht-zeitplan-titel">@(Model.Lokal ? "Zeitplan für das Haus" : "Mein Zeitplan")</h2>
         <input type="hidden" name="plan" />
         <div class="ht-plan">
             <div class="ht-tage" role="group" aria-label="Wochentag">
@@ -107,23 +110,19 @@
                     <button type="button" aria-pressed="false" aria-label="@tag" data-tag="@tag">@tag[..2].ToUpperInvariant()</button>
                 }
             </div>
-            <partial name="_Warmwasserrad" />
+            @* Das Rad zeichnet haustechnik-zeitplan.js. *@
+            <svg class="ht-rad" viewBox="-200 -200 400 400" role="group" aria-labelledby="ht-rad-tag"></svg>
         </div>
-        @if (Model.Lokal)
+        <ul class="ht-legende" aria-label="Zeitpläne"></ul>
+        <button type="button" class="btn btn-link px-0" id="ht-plan-alle">Diesen Tag für alle Tage übernehmen</button>
+        @if (!Model.Lokal)
         {
-            <button type="button" class="btn btn-link px-0" id="ht-plan-alle">Diesen Tag für alle Tage übernehmen</button>
+            <partial name="_Warmwasserprofil" model="Model" />
         }
-        else
-        {
-            <p class="mb-2">Diesen Zeitplan kann man nur zu Hause über den Zugang ohne Anmeldung ändern.</p>
-        }
-        <p class="form-text">Ist das Warmwasser in einer grünen Stunde @WarmwasserRegeln.PlanDauer.TotalMinutes Minuten lang mindestens @WarmwasserRegeln.PlanDifferenz.ToString("0.0", System.Globalization.CultureInfo.GetCultureInfo("de-DE")) °C kälter als „Lädt ab“, wird es bis „Lädt bis“ geladen, auch über das Ende der Stunde hinaus. Nach jeder Ladung macht der Zeitplan @WarmwasserRegeln.PlanPause.TotalMinutes Minuten Pause.</p>
+        <p class="form-text">Ist das Warmwasser in einer geplanten Stunde @WarmwasserRegeln.PlanDauer.TotalMinutes Minuten lang mindestens @WarmwasserRegeln.PlanDifferenz.ToString("0.0", System.Globalization.CultureInfo.GetCultureInfo("de-DE")) °C kälter als „Lädt ab“, wird es bis „Lädt bis“ geladen, auch über das Ende der Stunde hinaus. Überschneiden sich Zeitpläne, gelten die höchsten Temperaturen. Nach jeder Ladung machen alle Zeitpläne @WarmwasserRegeln.PlanPause.TotalMinutes Minuten Pause.</p>
         <div class="ht-dialog-knoepfe">
-            <button type="button" class="btn btn-outline-secondary" data-schliessen>@(Model.Lokal ? "Abbrechen" : "Schließen")</button>
-            @if (Model.Lokal)
-            {
-                <button type="submit" class="btn btn-danger">Speichern</button>
-            }
+            <button type="button" class="btn btn-outline-secondary" data-schliessen>Abbrechen</button>
+            <button type="submit" class="btn btn-danger">Speichern</button>
         </div>
     </form>
 </dialog>

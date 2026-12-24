@@ -3,10 +3,11 @@ using Microsoft.Extensions.Options;
 
 namespace ffw.Services.Haustechnik;
 
-/// <summary>Stand des Zeitplans für die Anzeige.</summary>
+/// <summary>Stand der Zeitpläne für die Anzeige.</summary>
+/// <param name="Profile">Alle geltenden Zeitpläne, das Haus zuerst.</param>
 /// <param name="ZuKaltSeit">Seit wann das Warmwasser im laufenden Zeitfenster zu kalt ist (null: ist es nicht).</param>
 /// <param name="PauseBis">Bis dahin startet der Zeitplan nach der letzten Ladung keine neue (null: keine Pause).</param>
-public sealed record Planstand(Warmwasserplan Plan, DateTimeOffset? ZuKaltSeit, DateTimeOffset? PauseBis);
+public sealed record Planstand(IReadOnlyList<Zeitplanprofil> Profile, DateTimeOffset? ZuKaltSeit, DateTimeOffset? PauseBis);
 
 /// <summary>
 /// Hält das Warmwasser in den geplanten Stunden warm: Liegt es dort lange genug unter der Einschalttemperatur, startet eine
@@ -32,30 +33,63 @@ public sealed class WarmwasserplanDienst(
     private (Guid Ladung, int Bis) _angehoben;
 
     public Planstand Stand(DateTimeOffset jetzt)
-        => new(_profile.First(p => p.BenutzerId is null).Plan, _zuKalt?.Beginn, PauseBis is { } bis && bis > jetzt ? bis : null);
+        => new(_profile.Where(p => p.Aktiv).ToList(), _zuKalt?.Beginn, PauseBis is { } bis && bis > jetzt ? bis : null);
 
     private DateTimeOffset? PauseBis => haustechnik.ZuletztBeendet + WarmwasserRegeln.PlanPause;
 
-    /// <summary>Speichert den Plan des Hauses dauerhaft. Erst wenn das geklappt hat, gilt er.</summary>
-    public async Task SpeichernAsync(Warmwasserplan plan, CancellationToken ct)
+    /// <summary>Das Profil des Benutzers (null: des Hauses), oder null, wenn er noch keins hat.</summary>
+    public Zeitplanprofil? Profil(string? benutzerId) => _profile.FirstOrDefault(p => p.BenutzerId == benutzerId);
+
+    /// <summary>Farben, die der Benutzer nicht nehmen kann, weil sie schon jemand anderes hat.</summary>
+    public IReadOnlySet<string> VergebeneFarben(string? benutzerId)
+        => _profile.Where(p => p.BenutzerId != benutzerId).Select(p => p.Farbe).ToHashSet();
+
+    /// <summary>Speichert den Zeitplan des Hauses.</summary>
+    public Task SpeichernAsync(Warmwasserplan plan, CancellationToken ct) => SpeichernAsync(Zeitplanprofil.Haus(plan), ct);
+
+    /// <summary>
+    /// Speichert ein Profil dauerhaft, erst wenn das geklappt hat, gilt es. Gibt zurück, was an den Angaben nicht passt, oder null.
+    /// </summary>
+    public async Task<string?> SpeichernAsync(Zeitplanprofil profil, CancellationToken ct)
     {
         await _schreiben.WaitAsync(ct);
         try
         {
-            await speicher.HausplanSpeichernAsync(plan, ct);
-            _profile = [Zeitplanprofil.Haus(plan), .. _profile.Where(p => p.BenutzerId is not null)];
+            var andere = _profile.Where(p => p.BenutzerId != profil.BenutzerId).ToList();
+            if (profil.BenutzerId is not null && profil.Fehler(andere) is { } fehler)
+            {
+                return fehler;
+            }
+
+            await speicher.SpeichernAsync(profil, ct);
+            _profile = profil.BenutzerId is null ? [profil, .. andere] : [.. andere, profil];
         }
         finally
         {
             _schreiben.Release();
         }
 
-        logger.LogInformation("Neuer Warmwasser-Zeitplan gespeichert.");
+        logger.LogInformation("Warmwasser-Zeitplan von {Name} gespeichert.", profil.Name);
+        return null;
+    }
+
+    /// <summary>Lädt die Zeitpläne neu. So wirken gelöschte oder gesperrte Benutzer und geänderte Gruppen ohne Neustart.</summary>
+    public async Task LadenAsync(CancellationToken ct)
+    {
+        await _schreiben.WaitAsync(ct);
+        try
+        {
+            _profile = await speicher.LadenAsync(ct);
+        }
+        finally
+        {
+            _schreiben.Release();
+        }
     }
 
     public override async Task StartAsync(CancellationToken ct)
     {
-        _profile = await speicher.LadenAsync(ct);
+        await LadenAsync(ct);
         await base.StartAsync(ct);
     }
 
@@ -64,6 +98,15 @@ public sealed class WarmwasserplanDienst(
         using var takt = new PeriodicTimer(TimeSpan.FromSeconds(Math.Clamp(optionen.Value.WarmwasserPruefSekunden, 1, 60)));
         while (await takt.WaitForNextTickAsync(ct))
         {
+            try
+            {
+                await LadenAsync(ct);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                logger.LogError(ex, "Die Warmwasser-Zeitpläne konnten nicht geladen werden, es gelten weiter die bisherigen.");
+            }
+
             try
             {
                 await PruefenAsync(DateTimeOffset.UtcNow, ct);
@@ -80,7 +123,7 @@ public sealed class WarmwasserplanDienst(
     public async Task PruefenAsync(DateTimeOffset jetzt, CancellationToken ct)
     {
         var ortszeit = Warmwasserplan.Ortszeit(jetzt);
-        var aktive = _profile.Where(p => p.Plan.Geplant(ortszeit)).ToList();
+        var aktive = _profile.Where(p => p.Aktiv && p.Plan.Geplant(ortszeit)).ToList();
         var laufend = haustechnik.Ladung is { Zustand: Ladezustand.Laeuft } l ? l : null;
         if (aktive.Count == 0 || laufend is not null || PauseBis > jetzt)
         {

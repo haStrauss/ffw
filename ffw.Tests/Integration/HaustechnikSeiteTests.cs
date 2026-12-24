@@ -45,9 +45,9 @@ public class HaustechnikSeiteTests(AnwendungFixture app)
     }
 
     [Fact]
-    public async Task Temperaturen_lassen_sich_einstellen()
+    public async Task Temperaturen_des_Hauses_lassen_sich_zu_Hause_einstellen()
     {
-        var client = await ClientAsync();
+        using var client = app.LokalerClient();
         try
         {
             await AnwendungFixture.FormularAsync(client, Seite, "Temperaturen", ("ein", "38"), ("aus", "44"));
@@ -68,11 +68,36 @@ public class HaustechnikSeiteTests(AnwendungFixture app)
     [InlineData("abc", "42")]
     public async Task Unzulaessige_Temperaturen_aendern_nichts(string ein, string aus)
     {
-        var client = await ClientAsync();
+        using var client = app.LokalerClient();
 
         await AnwendungFixture.FormularAsync(client, Seite, "Temperaturen", ("ein", ein), ("aus", aus));
 
         Assert.Contains("Es wurde nichts geändert.", await AnwendungFixture.SeitentextAsync(client, Seite));
+        Assert.Equal((37, 42), ((int)app.Waermepumpe[Einschalttemperatur], (int)app.Waermepumpe[Ausschalttemperatur]));
+    }
+
+    [Fact]
+    public async Task Angemeldet_lassen_sich_die_Temperaturen_des_Hauses_nicht_aendern()
+    {
+        var client = await ClientAsync();
+
+        await AnwendungFixture.FormularAsync(client, Seite, "Temperaturen", ("ein", "38"), ("aus", "44"));
+
+        Assert.Contains("kann man nur zu Hause", await AnwendungFixture.SeitentextAsync(client, Seite));
+        Assert.Equal((37, 42), ((int)app.Waermepumpe[Einschalttemperatur], (int)app.Waermepumpe[Ausschalttemperatur]));
+    }
+
+    [Fact]
+    public async Task Warmwasser_starten_nimmt_die_eigenen_Temperaturen()
+    {
+        var client = await ClientAsync();
+        await AnwendungFixture.FormularAsync(client, Seite, "Zeitplan",
+            ("plan", new string('0', 168)), ("name", "Starter"), ("farbe", "lila"), ("ein", "40"), ("aus", "46"));
+
+        await AnwendungFixture.FormularAsync(client, Seite, "Start");
+        Assert.Equal((40, 46), ((int)app.Waermepumpe[Einschalttemperatur], (int)app.Waermepumpe[Ausschalttemperatur]));
+
+        await AnwendungFixture.FormularAsync(client, Seite, "Stopp");
         Assert.Equal((37, 42), ((int)app.Waermepumpe[Einschalttemperatur], (int)app.Waermepumpe[Ausschalttemperatur]));
     }
 

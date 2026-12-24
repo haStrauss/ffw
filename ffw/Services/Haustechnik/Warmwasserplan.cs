@@ -20,6 +20,10 @@ public sealed class Warmwasserplan
     public static Warmwasserplan? Lesen(string? text)
         => text?.Length == Felder && text.All(z => z is '0' or '1') ? new(text) : null;
 
+    /// <summary>Alle Stunden, die in mindestens einem der Zeitpläne vorkommen.</summary>
+    public static Warmwasserplan Vereinigt(IEnumerable<Warmwasserplan> plaene)
+        => plaene.Aggregate(Leer, (a, b) => new(string.Concat(a._felder.Zip(b._felder, (x, y) => x == '1' || y == '1' ? '1' : '0'))));
+
     public static DateTime Ortszeit(DateTimeOffset zeit) => TimeZoneInfo.ConvertTime(zeit, Zeitzone).DateTime;
 
     /// <summary>Wochentag von 0 (Montag) bis 6 (Sonntag).</summary>
