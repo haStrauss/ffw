@@ -10,8 +10,9 @@ public sealed record Planstand(Warmwasserplan Plan, DateTimeOffset? ZuKaltSeit, 
 
 /// <summary>
 /// Hält das Warmwasser in den geplanten Stunden warm: Liegt es dort lange genug unter der Einschalttemperatur, startet eine
-/// Ladung. Außerhalb der geplanten Stunden fragt der Dienst die Wärmepumpe nicht ab. Eine begonnene Ladung überwacht der
-/// <see cref="HaustechnikDienst"/>, sie läuft auch über das Ende des Zeitfensters hinaus fertig.
+/// Ladung. Überschneiden sich Zeitpläne, gelten die höchsten Temperaturen. Außerhalb der geplanten Stunden fragt der Dienst
+/// die Wärmepumpe nicht ab. Eine begonnene Ladung überwacht der <see cref="HaustechnikDienst"/>, sie läuft auch über das
+/// Ende des Zeitfensters hinaus fertig.
 /// </summary>
 public sealed class WarmwasserplanDienst(
     HaustechnikDienst haustechnik, IWarmwasserProfilSpeicher speicher, IOptions<HaustechnikEinstellungen> optionen,
@@ -24,22 +25,25 @@ public sealed class WarmwasserplanDienst(
     private sealed record Messreihe(DateTimeOffset Beginn, DateTimeOffset Letzte);
 
     private readonly SemaphoreSlim _schreiben = new(1, 1);
-    private volatile Warmwasserplan _plan = Warmwasserplan.Leer;
+    private volatile IReadOnlyList<Zeitplanprofil> _profile = [Zeitplanprofil.Haus(Warmwasserplan.Leer)];
     private volatile Messreihe? _zuKalt;
 
+    // Pro Ladung und Ziel nur ein Versuch, damit nicht bei jeder Prüfung wieder geschrieben wird, wenn es nicht klappt.
+    private (Guid Ladung, int Bis) _angehoben;
+
     public Planstand Stand(DateTimeOffset jetzt)
-        => new(_plan, _zuKalt?.Beginn, PauseBis is { } bis && bis > jetzt ? bis : null);
+        => new(_profile.First(p => p.BenutzerId is null).Plan, _zuKalt?.Beginn, PauseBis is { } bis && bis > jetzt ? bis : null);
 
     private DateTimeOffset? PauseBis => haustechnik.ZuletztBeendet + WarmwasserRegeln.PlanPause;
 
-    /// <summary>Speichert den Plan dauerhaft. Erst wenn das geklappt hat, gilt er.</summary>
+    /// <summary>Speichert den Plan des Hauses dauerhaft. Erst wenn das geklappt hat, gilt er.</summary>
     public async Task SpeichernAsync(Warmwasserplan plan, CancellationToken ct)
     {
         await _schreiben.WaitAsync(ct);
         try
         {
             await speicher.HausplanSpeichernAsync(plan, ct);
-            _plan = plan;
+            _profile = [Zeitplanprofil.Haus(plan), .. _profile.Where(p => p.BenutzerId is not null)];
         }
         finally
         {
@@ -51,7 +55,7 @@ public sealed class WarmwasserplanDienst(
 
     public override async Task StartAsync(CancellationToken ct)
     {
-        _plan = await speicher.HausplanLadenAsync(ct);
+        _profile = await speicher.LadenAsync(ct);
         await base.StartAsync(ct);
     }
 
@@ -75,22 +79,34 @@ public sealed class WarmwasserplanDienst(
     /// <summary>Eine Prüfung des Zeitplans. Startet die Ladung, wenn es so weit ist.</summary>
     public async Task PruefenAsync(DateTimeOffset jetzt, CancellationToken ct)
     {
-        if (!_plan.Geplant(Warmwasserplan.Ortszeit(jetzt))
-            || haustechnik.Ladung is { Zustand: Ladezustand.Laeuft }
-            || PauseBis > jetzt)
+        var ortszeit = Warmwasserplan.Ortszeit(jetzt);
+        var aktive = _profile.Where(p => p.Plan.Geplant(ortszeit)).ToList();
+        var laufend = haustechnik.Ladung is { Zustand: Ladezustand.Laeuft } l ? l : null;
+        if (aktive.Count == 0 || laufend is not null || PauseBis > jetzt)
         {
             _zuKalt = null;
+        }
+
+        if (aktive.Count == 0 || (laufend is null && PauseBis > jetzt))
+        {
             return;
         }
 
         var stand = await haustechnik.WarmwasserstandAsync(ct);
-        if (stand.Temperatur is not { } temperatur || stand.Einschalttemperatur is not { } ein)
+        if (stand.Temperatur is not { } temperatur || stand.Haus is not { } haus
+            || Zeitplanprofil.Hoechste(aktive, haus) is not { } ziel)
         {
             // Ein einzelner Aussetzer beginnt die Messung nicht von vorn, eine längere Lücke schon (siehe unten).
             return;
         }
 
-        if (!WarmwasserRegeln.ZuKalt(temperatur, ein) || stand.Laedt)
+        if (laufend is not null)
+        {
+            await AnhebenAsync(laufend, ziel, ct);
+            return;
+        }
+
+        if (!WarmwasserRegeln.ZuKalt(temperatur, ziel.Ab) || stand.Laedt)
         {
             _zuKalt = null;
             return;
@@ -107,13 +123,14 @@ public sealed class WarmwasserplanDienst(
 
         try
         {
-            if (await haustechnik.WarmwasserStartenAsync(ct) is { } hindernis)
+            // Reicht die Einstellung des Hauses, bleibt sie, wie sie ist (auch außerhalb der Grenzen für Zeitpläne).
+            if (await haustechnik.WarmwasserStartenAsync(ct, ziel == haus ? null : ziel) is { } hindernis)
             {
                 logger.LogWarning("Der Zeitplan konnte das Warmwasser nicht starten: {Hindernis}", hindernis);
                 return;
             }
 
-            logger.LogInformation("Der Zeitplan hat das Warmwasser bei {Temperatur} °C gestartet.", temperatur);
+            logger.LogInformation("Der Zeitplan hat das Warmwasser bei {Temperatur} °C gestartet, Ziel {Ziel} °C.", temperatur, ziel.Bis);
         }
         catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException && !ct.IsCancellationRequested)
         {
@@ -122,5 +139,25 @@ public sealed class WarmwasserplanDienst(
         }
 
         _zuKalt = null;
+    }
+
+    // Beginnt während einer Ladung ein Zeitplan mit höherer Temperatur, lädt sie gleich bis dorthin. Das spart einen Start.
+    private async Task AnhebenAsync(Warmwasserladung laufend, Ladetemperaturen ziel, CancellationToken ct)
+    {
+        if (ziel.Bis <= laufend.Ziel || _angehoben == (laufend.Id, ziel.Bis))
+        {
+            return;
+        }
+
+        _angehoben = (laufend.Id, ziel.Bis);
+        try
+        {
+            await haustechnik.LadungAnhebenAsync(ziel, ct);
+            logger.LogInformation("Der Zeitplan hat das Ziel der laufenden Ladung auf {Ziel} °C angehoben.", ziel.Bis);
+        }
+        catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException && !ct.IsCancellationRequested)
+        {
+            logger.LogError(ex, "Das Ziel der laufenden Ladung konnte nicht auf {Ziel} °C angehoben werden.", ziel.Bis);
+        }
     }
 }

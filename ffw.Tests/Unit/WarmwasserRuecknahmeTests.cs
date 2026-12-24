@@ -88,4 +88,67 @@ public sealed class WarmwasserRuecknahmeTests : IDisposable
 
         Assert.Equal(1, (int)_pumpe[WaermepumpeAttrappe.Anforderung]);
     }
+
+    // --- Temperaturen eines anderen Zeitplans ---
+
+    private static readonly Ladetemperaturen Anna = new(40, 46);
+
+    private (int, int) Eingestellt => (_pumpe[WaermepumpeAttrappe.Einschalttemperatur], _pumpe[WaermepumpeAttrappe.Ausschalttemperatur]);
+
+    [Fact]
+    public async Task Nach_einem_Absturz_bekommt_das_Haus_seine_Temperaturen_zurueck()
+    {
+        Assert.Null(await NeuerDienst().WarmwasserStartenAsync(default, Anna));
+        Assert.Equal((40, 46), Eingestellt);
+
+        await NeuerDienst().StartAsync(default);
+
+        Assert.True(await WirdZurueckgenommenAsync());
+        Assert.Equal((37, 42), Eingestellt);
+    }
+
+    [Fact]
+    public async Task Beenden_stellt_die_Temperaturen_des_Hauses_wieder_her()
+    {
+        var dienst = NeuerDienst();
+        await dienst.WarmwasserStartenAsync(default, Anna);
+
+        await dienst.StopAsync(default);
+
+        Assert.Equal((37, 42), Eingestellt);
+        Assert.Empty(_verzeichnis.Dateien());
+    }
+
+    [Fact]
+    public async Task Neue_Temperaturen_fuer_das_Haus_gelten_erst_nach_der_Ladung_eines_anderen()
+    {
+        var dienst = NeuerDienst();
+        await dienst.WarmwasserStartenAsync(default, Anna);
+
+        Assert.True(await dienst.WarmwasserTemperaturenSetzenAsync(38, 44, default));
+        Assert.Equal((40, 46), Eingestellt);
+
+        await dienst.WarmwasserStoppenAsync(default);
+        Assert.Equal((38, 44), Eingestellt);
+    }
+
+    [Fact]
+    public async Task Uebernimmt_die_Waermepumpe_die_Temperaturen_nicht_wird_nichts_angefordert()
+    {
+        _pumpe.IgnoriertSchreiben = true;
+
+        await Assert.ThrowsAnyAsync<IOException>(() => NeuerDienst().WarmwasserStartenAsync(default, Anna));
+
+        Assert.DoesNotContain(_pumpe.Geschrieben, g => g.Adresse == WaermepumpeAttrappe.Anforderung);
+        Assert.True(await WirdZurueckgenommenAsync());
+        Assert.Equal((37, 42), Eingestellt);
+    }
+
+    [Fact]
+    public async Task Unzulaessige_Temperaturen_werden_auch_fuer_eine_Ladung_nie_geschrieben()
+    {
+        await Assert.ThrowsAsync<ArgumentException>(() => NeuerDienst().WarmwasserStartenAsync(default, new(40, 60)));
+
+        Assert.Empty(_pumpe.Geschrieben);
+    }
 }

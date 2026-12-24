@@ -93,9 +93,13 @@ public sealed class WarmwasserplanDienstTests : WarmwasserladungBasis
     {
         public bool Kaputt { get; set; }
 
+        /// <summary>Zeitpläne anderer Benutzer.</summary>
+        public List<Zeitplanprofil> Andere { get; } = [];
+
         private Warmwasserplan Plan { get; set; } = Warmwasserplan.Leer;
 
-        public Task<Warmwasserplan> HausplanLadenAsync(CancellationToken ct) => Task.FromResult(Plan);
+        public Task<IReadOnlyList<Zeitplanprofil>> LadenAsync(CancellationToken ct)
+            => Task.FromResult<IReadOnlyList<Zeitplanprofil>>([Zeitplanprofil.Haus(Plan), .. Andere]);
 
         public Task HausplanSpeichernAsync(Warmwasserplan plan, CancellationToken ct)
         {
@@ -280,4 +284,109 @@ public sealed class WarmwasserplanDienstTests : WarmwasserladungBasis
 
         Assert.Equal(bisher.ToString(), _zeitplan.Stand(ZehnUhr).Plan.ToString());
     }
+
+    // --- Mehrere Zeitpläne ---
+
+    // Der echte Takt des Dienstes prüft mit der heutigen Uhrzeit. Er wird gleich wieder beendet, die Zeitpläne bleiben geladen.
+    private async Task LadenAsync(params Zeitplanprofil[] andere)
+    {
+        _speicher.Andere.AddRange(andere);
+        await _zeitplan.StartAsync(default);
+        await _zeitplan.StopAsync(default);
+    }
+
+    private static Zeitplanprofil Profil(string name, int ab, int bis, params int[] stunden)
+        => new(name, name, name, WarmwasserplanTests.Plan(stunden.Select(s => (3, s)).ToArray()), new(ab, bis));
+
+    [Fact]
+    public async Task Allein_gelten_die_Temperaturen_des_Benutzers_danach_wieder_die_des_Hauses()
+    {
+        await LadenAsync(Profil("Anna", 40, 46, 14));
+        Pumpe.WarmwasserSetzen(39); // für das Haus warm genug, für Anna nicht
+
+        await PruefenAsync(0, 119);
+        Assert.Empty(Pumpe.Geschrieben);
+
+        await PruefenAsync(240, 250);
+        Assert.Equal(new[] { ((int)Einschalttemperatur, 40), (Ausschalttemperatur, 46), (Anforderung, 1) }, Pumpe.Geschrieben.ToArray());
+        Assert.Equal(46.0, Dienst.Ladung!.Ziel);
+
+        Pumpe.WarmwasserSetzen(46.1f);
+        Assert.True(await WartenAufAsync(() => Dienst.Grundwerte is null));
+        Assert.Equal((37, 42, 0), ((int)Pumpe[Einschalttemperatur], (int)Pumpe[Ausschalttemperatur], (int)Pumpe[Anforderung]));
+    }
+
+    [Fact]
+    public async Task Bei_Ueberschneidung_gelten_die_hoechsten_Temperaturen()
+    {
+        await LadenAsync(Profil("Anna", 35, 46, 10), Profil("Bernd", 40, 44, 10));
+        Pumpe.WarmwasserSetzen(39);
+
+        await PruefenAsync(0, 10);
+
+        Assert.Equal((40, 46), ((int)Pumpe[Einschalttemperatur], (int)Pumpe[Ausschalttemperatur]));
+        Assert.Equal(46.0, Dienst.Ladung!.Ziel);
+    }
+
+    [Fact]
+    public async Task Ein_Benutzer_mit_niedrigeren_Temperaturen_aendert_fuer_das_Haus_nichts()
+    {
+        await LadenAsync(Profil("Anna", 32, 36, 10));
+
+        await PruefenAsync(0, 10);
+
+        Assert.Equal(new[] { ((int)Anforderung, 1) }, Pumpe.Geschrieben.ToArray());
+        Assert.Equal(42.0, Dienst.Ladung!.Ziel);
+    }
+
+    [Fact]
+    public async Task Beginnt_waehrend_der_Ladung_ein_hoeherer_Zeitplan_laedt_sie_weiter()
+    {
+        await LadenAsync(Profil("Anna", 40, 46, 11));
+        await PruefenAsync(45, 59);
+        Assert.Equal(42.0, Dienst.Ladung!.Ziel);
+        var id = Dienst.Ladung.Id;
+
+        Pumpe.WarmwasserSetzen(41);
+        await PruefenAsync(60, 65);
+
+        Assert.Equal((id, 46.0), (Dienst.Ladung.Id, Dienst.Ladung.Ziel));
+        Assert.Equal(46, (int)Pumpe[Ausschalttemperatur]);
+        Assert.Single(Pumpe.Geschrieben, g => g.Adresse == Anforderung);
+
+        // 42 °C reichen jetzt nicht mehr.
+        Pumpe.WarmwasserSetzen(43);
+        Assert.True(await WartenAufAsync(() => Dienst.Ladung!.Temperatur == 43));
+        Assert.Equal(Ladezustand.Laeuft, Dienst.Ladung!.Zustand);
+
+        Pumpe.WarmwasserSetzen(46);
+        Assert.True(await WartenAufAsync(() => Dienst.Grundwerte is null));
+        Assert.Equal((37, 42), ((int)Pumpe[Einschalttemperatur], (int)Pumpe[Ausschalttemperatur]));
+    }
+
+    [Fact]
+    public async Task Gescheitertes_Anheben_wird_nicht_staendig_wiederholt()
+    {
+        await LadenAsync(Profil("Anna", 40, 46, 11));
+        await PruefenAsync(45, 59);
+        Pumpe.IgnoriertSchreiben = true;
+
+        await PruefenAsync(60, 70);
+
+        Assert.Equal(3, Pumpe.Geschrieben.Count); // Start und ein Versuch mit zwei Temperaturen
+        Pumpe.IgnoriertSchreiben = false;
+    }
+
+    [Theory]
+    [InlineData(37, 42, 40, 46, 40, 46)]
+    [InlineData(41, 45, 35, 48, 41, 48)]
+    [InlineData(37, 42, 32, 36, 37, 42)]
+    [InlineData(20, 60, 40, 46, 40, 48)] // am Gerät für das Haus eingestellt, gemischt gelten unsere Grenzen
+    [InlineData(45, 60, 50, 60, 46, 48)]
+    public void Es_gilt_jeweils_der_hoechste_Wert(int hausAb, int hausBis, int ab, int bis, int erwartetAb, int erwartetBis)
+        => Assert.Equal(new Ladetemperaturen(erwartetAb, erwartetBis), Zeitplanprofil.Hoechste(
+            [Zeitplanprofil.Haus(Warmwasserplan.Leer), Profil("Anna", ab, bis)], new(hausAb, hausBis)));
+
+    [Fact]
+    public void Ohne_Zeitplan_gibt_es_kein_Ziel() => Assert.Null(Zeitplanprofil.Hoechste([], new(37, 42)));
 }

@@ -51,6 +51,8 @@ public sealed class WarmwasserProfilTests(AnwendungFixture app) : IAsyncLifetime
 
     private async Task<string> BenutzerIdAsync(string email) => (await app.BenutzerAsync(b => b.FindByEmailAsync(email)))!.Id;
 
+    private async Task<Warmwasserplan> HausplanAsync() => (await Speicher.LadenAsync(default))[0].Plan;
+
     // --- Seite ---
 
     [Fact]
@@ -99,13 +101,13 @@ public sealed class WarmwasserProfilTests(AnwendungFixture app) : IAsyncLifetime
         var plan = EineStunde();
         await File.WriteAllLinesAsync(AlteDatei, plan.Chunk(Warmwasserplan.Stunden).Select(tag => new string(tag)));
 
-        Assert.Equal(plan, (await Speicher.HausplanLadenAsync(default)).ToString());
+        Assert.Equal(plan, (await HausplanAsync()).ToString());
         var haus = Assert.Single(await ProfileAsync(), p => p.BenutzerId == null);
         Assert.Equal((WarmwasserProfil.HausName, WarmwasserProfil.HausFarbe, plan), (haus.Name, haus.Farbe, haus.Plan));
 
         // Ab jetzt zählt nur noch die Datenbank.
         await Speicher.HausplanSpeichernAsync(Warmwasserplan.Leer, default);
-        Assert.True((await Speicher.HausplanLadenAsync(default)).IstLeer);
+        Assert.True((await HausplanAsync()).IstLeer);
     }
 
     [Fact]
@@ -114,7 +116,22 @@ public sealed class WarmwasserProfilTests(AnwendungFixture app) : IAsyncLifetime
         await HausLoeschenAsync();
         await File.WriteAllTextAsync(AlteDatei, "111");
 
-        Assert.True((await Speicher.HausplanLadenAsync(default)).IstLeer);
+        Assert.True((await HausplanAsync()).IstLeer);
+    }
+
+    [Fact]
+    public async Task Alle_Zeitplaene_werden_geladen_das_Haus_zuerst()
+    {
+        await HausLoeschenAsync();
+        var id = await BenutzerIdAsync(await app.BenutzerAnlegenAsync(Rollen.Haustechnik));
+        await AnlegenAsync(id, "test-laden");
+
+        var profile = await Speicher.LadenAsync(default);
+
+        Assert.Null(profile[0].BenutzerId);
+        Assert.Null(profile[0].Temperaturen);
+        Assert.Equal(new Ladetemperaturen(40, 46), Assert.Single(profile, p => p.BenutzerId == id).Temperaturen);
+        await app.BenutzerAsync(async b => await b.DeleteAsync((await b.FindByIdAsync(id))!));
     }
 
     // --- Tabelle ---
