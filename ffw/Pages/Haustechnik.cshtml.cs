@@ -9,7 +9,9 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 namespace ffw.Pages;
 
 [Authorize(HaustechnikZugriff.Policy)]
-public class HaustechnikModel(HaustechnikDienst dienst, SignInManager<IdentityUser> signInManager) : PageModel
+public class HaustechnikModel(
+    HaustechnikDienst dienst, WarmwasserplanDienst zeitplan, SignInManager<IdentityUser> signInManager,
+    ILogger<HaustechnikModel> logger) : PageModel
 {
     public Geraetestand Waermepumpe { get; private set; } = new([], null);
     public Geraetestand Pv { get; private set; } = new([], null);
@@ -20,6 +22,8 @@ public class HaustechnikModel(HaustechnikDienst dienst, SignInManager<IdentityUs
     /// <summary>Laufende oder in den letzten zwei Stunden beendete Ladung.</summary>
     public Warmwasserladung? Ladung
         => dienst.Ladung is { } l && (l.Ende is null || l.Ende > DateTimeOffset.UtcNow.AddHours(-2)) ? l : null;
+
+    public Planstand Zeitplan => zeitplan.Stand(DateTimeOffset.UtcNow);
 
     [TempData]
     public string? Meldung { get; set; }
@@ -94,6 +98,28 @@ public class HaustechnikModel(HaustechnikDienst dienst, SignInManager<IdentityUs
                 Hinweis = "Die Wärmepumpe hat die Temperaturen nicht wie gewünscht übernommen. Bitte die angezeigten Werte prüfen.";
             }
         });
+
+    public IActionResult OnPostZeitplan(string? plan)
+    {
+        if (Warmwasserplan.Lesen(plan) is not { } neu)
+        {
+            Hinweis = "Der Zeitplan war unvollständig. Es wurde nichts geändert.";
+            return RedirectToPage();
+        }
+
+        try
+        {
+            zeitplan.Speichern(neu);
+            Meldung = neu.IstLeer ? "Der Zeitplan ist jetzt leer und damit ausgeschaltet." : "Der Zeitplan wurde gespeichert.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogError(ex, "Der Warmwasser-Zeitplan konnte nicht gespeichert werden.");
+            Hinweis = "Der Zeitplan konnte nicht gespeichert werden, es gilt weiter der bisherige.";
+        }
+
+        return RedirectToPage();
+    }
 
     public async Task<IActionResult> OnPostLogoutAsync()
     {

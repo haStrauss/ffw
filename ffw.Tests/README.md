@@ -5,7 +5,7 @@ dotnet test ffw.Tests/ffw.Tests.csproj
 ```
 
 - **Unit-Tests** (`Unit/`): Rechte und Gruppen, Foto- und Dokumentspeicher (Dateityp-Prüfung, Verkleinern, Pixel-Limit),
-  Steuerung der Warmwasserladung. Brauchen nichts außer .NET. Der Test der Höchstdauer dauert eine gute Minute.
+  Steuerung und Zeitplan der Warmwasserladung. Brauchen nichts außer .NET. Der Test der Höchstdauer dauert eine gute Minute.
 - **Integrationstests** (`Integration/`): starten die ganze Anwendung gegen eine echte PostgreSQL-Datenbank
   (`postgres:16` wie in `docker-compose.yml`, per Testcontainers). **Docker muss dafür laufen.**
   Geprüft werden Anmeldung und Sperre, wer welche Seite und Datei sehen darf, Benutzerverwaltung, Passwortänderung,
