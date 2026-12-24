@@ -10,7 +10,8 @@ public sealed record Messwert(string Name, string Wert, double? Zahl, RegisterEi
 public sealed record Geraetestand(IReadOnlyList<Messwert> Werte, string? Fehler);
 
 /// <summary>Was der Zeitplan wissen muss. Nicht lesbare Werte sind null.</summary>
-public sealed record Warmwasserstand(double? Temperatur, double? Einschalttemperatur, bool Laedt);
+/// <param name="Haus">Die Temperaturen des Hauses, auch wenn an der Wärmepumpe gerade die eines anderen Zeitplans stehen.</param>
+public sealed record Warmwasserstand(double? Temperatur, Ladetemperaturen? Haus, bool Laedt);
 
 /// <summary>Liest Wärmepumpe und PV-Anlage, steuert und überwacht die Warmwasserladung.</summary>
 public sealed class HaustechnikDienst(
@@ -30,6 +31,14 @@ public sealed class HaustechnikDienst(
     private readonly string _merker = Path.Combine(optionen.Value.Verzeichnis(umgebung), "warmwasser-angefordert");
     private volatile bool _angefordert;
 
+    // Die Wärmepumpe kennt nur ein Temperaturpaar, normalerweise das des Hauses. Stehen dort für eine Ladung andere Werte,
+    // liegen die des Hauses so lange hier und in dieser Datei, damit sie auch nach einem Absturz wiederhergestellt werden.
+    private readonly string _grundwerteDatei = Path.Combine(optionen.Value.Verzeichnis(umgebung), "warmwasser-grundwerte");
+    private volatile Ladetemperaturen? _grundwerte;
+
+    // Die Überwachung und das Anheben ändern beide den Stand der laufenden Ladung.
+    private readonly Lock _stand = new();
+
     // Betriebsart der Wärmepumpe (Register 1090): 0 aus, 1 heizen, 2 kühlen, 4 Warmwasser, 8 abtauen.
     public const int BetriebsartHeizen = 1;
     public const int BetriebsartWarmwasser = 4;
@@ -43,19 +52,26 @@ public sealed class HaustechnikDienst(
 
     private volatile Warmwasserladung? _beendet;
 
+    /// <summary>Die Temperaturen des Hauses, solange an der Wärmepumpe für eine Ladung andere stehen (sonst null).</summary>
+    public Ladetemperaturen? Grundwerte => _grundwerte;
+
+    private TimeSpan Hoechstdauer => TimeSpan.FromMinutes(Math.Clamp(_e.WarmwasserMaxMinuten, 1, 240));
+
     public Task<Geraetestand> WaermepumpeAsync(CancellationToken ct) => LesenAsync(_e.Waermepumpe, ct);
 
     public Task<Geraetestand> PvAsync(CancellationToken ct) => LesenAsync(_e.Pv, ct);
 
     public async Task<Warmwasserstand> WarmwasserstandAsync(CancellationToken ct)
     {
-        var werte = await WerteAsync(ct, "warmwasser", "ww-ein", "betriebsart");
-        return new(werte["warmwasser"], werte["ww-ein"], werte["betriebsart"] == BetriebsartWarmwasser);
+        var werte = await WerteAsync(ct, "warmwasser", "ww-ein", "ww-aus", "betriebsart");
+        return new(werte["warmwasser"], _grundwerte ?? TemperaturenAus(werte), werte["betriebsart"] == BetriebsartWarmwasser);
     }
 
     /// <summary>Startet die Ladung. Gibt einen Hinweis zurück, wenn sie nichts bewirken würde und deshalb nicht gestartet wurde.</summary>
-    public async Task<string?> WarmwasserStartenAsync(CancellationToken ct)
+    /// <param name="wunsch">Temperaturen nur für diese Ladung, danach gelten wieder die des Hauses (null: gleich die des Hauses).</param>
+    public async Task<string?> WarmwasserStartenAsync(CancellationToken ct, Ladetemperaturen? wunsch = null)
     {
+        Pruefen(wunsch);
         await _schalten.WaitAsync(ct);
         try
         {
@@ -65,12 +81,14 @@ public sealed class HaustechnikDienst(
             }
 
             var werte = await WerteAsync(ct, "warmwasser", "ww-ein", "ww-aus");
-            if (werte["warmwasser"] is not { } temperatur || werte["ww-ein"] is not { } ein || werte["ww-aus"] is not { } aus)
+            if (werte["warmwasser"] is not { } temperatur || TemperaturenAus(werte) is not { } eingestellt)
             {
                 return "Die Warmwasser-Temperaturen konnten nicht gelesen werden, deshalb wurde nichts gestartet. Bitte gleich noch einmal versuchen.";
             }
 
-            if (WarmwasserRegeln.StartHindernis(temperatur, ein) is { } hindernis)
+            var haus = _grundwerte ?? eingestellt;
+            var ziel = wunsch ?? haus;
+            if (WarmwasserRegeln.StartHindernis(temperatur, ziel.Ab) is { } hindernis)
             {
                 return hindernis;
             }
@@ -79,21 +97,57 @@ public sealed class HaustechnikDienst(
             _ueberwachung = new CancellationTokenSource();
             try
             {
+                await TemperaturenAnwendenAsync(ziel, haus, ct);
                 await AnfordernAsync(1, ct);
             }
             catch
             {
                 // Vielleicht ging nur die Antwort verloren: sicherheitshalber zurücknehmen.
                 Ladung = null;
-                _ = ZuruecknehmenAsync(_ueberwachung.Token);
+                _ = AufraeumenAsync(_ueberwachung.Token);
                 throw;
             }
 
             var jetzt = DateTimeOffset.UtcNow;
-            var dauer = TimeSpan.FromMinutes(Math.Clamp(_e.WarmwasserMaxMinuten, 1, 240));
-            Ladung = new(Guid.NewGuid(), jetzt, jetzt + dauer, temperatur, temperatur, aus);
-            _ = UeberwachenAsync(Ladung, _ueberwachung.Token);
+            Ladung = new(Guid.NewGuid(), jetzt, jetzt + Hoechstdauer, temperatur, temperatur, ziel.Bis);
+            _ = UeberwachenAsync(_ueberwachung.Token);
             return null;
+        }
+        finally
+        {
+            _schalten.Release();
+        }
+    }
+
+    /// <summary>Lädt bei einer laufenden Ladung gleich bis zu einer höheren Temperatur weiter, die Höchstdauer beginnt dabei neu.</summary>
+    public async Task LadungAnhebenAsync(Ladetemperaturen wunsch, CancellationToken ct)
+    {
+        if (wunsch != _grundwerte)
+        {
+            Pruefen(wunsch);
+        }
+
+        await _schalten.WaitAsync(ct);
+        try
+        {
+            if (Ladung is not { Zustand: Ladezustand.Laeuft } laufend || wunsch.Bis <= laufend.Ziel)
+            {
+                return;
+            }
+
+            var eingestellt = TemperaturenAus(await WerteAsync(ct, "ww-ein", "ww-aus"))
+                ?? throw new IOException("Die Warmwasser-Temperaturen konnten nicht gelesen werden.");
+
+            // Die Einschalttemperatur während der Ladung nie senken, sonst könnte die Wärmepumpe die Anforderung fallen lassen.
+            var ziel = wunsch with { Ab = Math.Min(Math.Max(wunsch.Ab, eingestellt.Ab), wunsch.Bis - WarmwasserRegeln.Abstand) };
+            await TemperaturenAnwendenAsync(ziel, _grundwerte ?? eingestellt, ct);
+            lock (_stand)
+            {
+                if (Ladung is { Zustand: Ladezustand.Laeuft } aktuell)
+                {
+                    Ladung = aktuell with { Ziel = ziel.Bis, Bis = DateTimeOffset.UtcNow + Hoechstdauer };
+                }
+            }
         }
         finally
         {
@@ -108,12 +162,27 @@ public sealed class HaustechnikDienst(
         {
             await AnfordernAsync(0, ct);
             _ueberwachung?.Cancel();
-            if (Ladung is { Zustand: Ladezustand.Laeuft } laufend)
+            lock (_stand)
             {
-                _beendet = laufend with { Ende = DateTimeOffset.UtcNow };
+                if (Ladung is { Zustand: Ladezustand.Laeuft } laufend)
+                {
+                    _beendet = laufend with { Ende = DateTimeOffset.UtcNow };
+                }
+
+                Ladung = null;
             }
 
-            Ladung = null;
+            try
+            {
+                await GrundwerteWiederherstellenAsync(ct);
+            }
+            catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException)
+            {
+                // Die Ladung ist beendet, nur die Temperaturen fehlen noch: im Hintergrund weiter versuchen.
+                logger.LogError(ex, "Die Warmwasser-Temperaturen des Hauses konnten nicht gleich wiederhergestellt werden.");
+                _ueberwachung = new CancellationTokenSource();
+                _ = AufraeumenAsync(_ueberwachung.Token);
+            }
         }
         finally
         {
@@ -121,20 +190,79 @@ public sealed class HaustechnikDienst(
         }
     }
 
-    /// <summary>Schreibt Ein- und Ausschalttemperatur und prüft durch Zurücklesen, ob sie übernommen wurden.</summary>
+    /// <summary>
+    /// Stellt die Temperaturen des Hauses ein und prüft durch Zurücklesen, ob sie übernommen wurden. Stehen an der
+    /// Wärmepumpe gerade die Werte eines anderen Zeitplans, gelten die neuen nach dessen Ladung.
+    /// </summary>
     public async Task<bool> WarmwasserTemperaturenSetzenAsync(int ein, int aus, CancellationToken ct)
     {
-        if (WarmwasserRegeln.EingabeFehler(ein, aus) is { } fehler)
+        var neu = new Ladetemperaturen(ein, aus);
+        Pruefen(neu);
+        await _schalten.WaitAsync(ct);
+        try
+        {
+            if (_grundwerte is not null)
+            {
+                GrundwerteMerken(neu);
+                return true;
+            }
+
+            return await TemperaturenSchreibenAsync(neu, ct);
+        }
+        finally
+        {
+            _schalten.Release();
+        }
+    }
+
+    private static void Pruefen(Ladetemperaturen? temperaturen)
+    {
+        if (temperaturen is not null && WarmwasserRegeln.EingabeFehler(temperaturen.Ab, temperaturen.Bis) is { } fehler)
         {
             throw new ArgumentException(fehler);
         }
+    }
 
+    private static Ladetemperaturen? TemperaturenAus(Dictionary<string, double?> werte)
+        => werte["ww-ein"] is { } ein && werte["ww-aus"] is { } aus ? new((int)Math.Round(ein), (int)Math.Round(aus)) : null;
+
+    /// <summary>Schreibt die Temperaturen für eine Ladung. Weichen sie von denen des Hauses ab, werden diese vorher gemerkt.</summary>
+    private async Task TemperaturenAnwendenAsync(Ladetemperaturen ziel, Ladetemperaturen haus, CancellationToken ct)
+    {
+        if (ziel == haus && _grundwerte is null)
+        {
+            return;
+        }
+
+        if (ziel != haus)
+        {
+            GrundwerteMerken(haus);
+        }
+
+        if (!await TemperaturenSchreibenAsync(ziel, ct))
+        {
+            throw new IOException("Die Wärmepumpe hat die Warmwasser-Temperaturen nicht übernommen.");
+        }
+
+        if (ziel == haus)
+        {
+            GrundwerteMerken(null);
+        }
+    }
+
+    private Task GrundwerteWiederherstellenAsync(CancellationToken ct)
+        => _grundwerte is { } haus ? TemperaturenAnwendenAsync(haus, haus, ct) : Task.CompletedTask;
+
+    /// <summary>Schreibt Ein- und Ausschalttemperatur und prüft durch Zurücklesen, ob sie übernommen wurden.</summary>
+    private async Task<bool> TemperaturenSchreibenAsync(Ladetemperaturen neu, CancellationToken ct)
+    {
         var alt = await WerteAsync(ct, "ww-ein", "ww-aus");
 
         // Reihenfolge so, dass die Einschalttemperatur nie über der Ausschalttemperatur liegt.
-        (string Schluessel, int Wert)[] schritte = alt["ww-aus"] is { } altAus && ein >= altAus
-            ? [("ww-aus", aus), ("ww-ein", ein)]
-            : [("ww-ein", ein), ("ww-aus", aus)];
+        (string Schluessel, int Wert)[] schritte = alt["ww-aus"] is { } altAus && neu.Ab >= altAus
+            ? [("ww-aus", neu.Bis), ("ww-ein", neu.Ab)]
+            : [("ww-ein", neu.Ab), ("ww-aus", neu.Bis)];
+        var geschrieben = false;
         foreach (var (schluessel, wert) in schritte)
         {
             // Unveränderte Werte nicht schreiben, der Speicher der Regelung verträgt nur begrenzt viele Schreibvorgänge.
@@ -143,22 +271,28 @@ public sealed class HaustechnikDienst(
                 var register = _e.Waermepumpe.Register.FirstOrDefault(r => r.Schluessel == schluessel)
                     ?? throw new IOException($"Register {schluessel} ist nicht konfiguriert.");
                 await SchreibenAsync(register.Adresse, (ushort)wert, ct);
+                geschrieben = true;
             }
         }
 
-        var neu = await WerteAsync(ct, "ww-ein", "ww-aus");
-        return neu["ww-ein"] == ein && neu["ww-aus"] == aus;
+        return !geschrieben || TemperaturenAus(await WerteAsync(ct, "ww-ein", "ww-aus")) == neu;
     }
 
-    // Steht vom letzten Lauf noch eine Anforderung an (Absturz, Wärmepumpe war beim Beenden nicht erreichbar)? Dann zurücknehmen.
+    // Steht vom letzten Lauf noch etwas an der Wärmepumpe (Absturz, sie war beim Beenden nicht erreichbar)? Dann aufräumen.
     public Task StartAsync(CancellationToken ct)
     {
-        if (File.Exists(_merker) && !string.IsNullOrWhiteSpace(_e.Waermepumpe.Host))
+        if (string.IsNullOrWhiteSpace(_e.Waermepumpe.Host))
         {
-            logger.LogWarning("Eine Warmwasser-Anforderung vom letzten Lauf ist noch offen und wird zurückgenommen.");
-            _angefordert = true;
+            return Task.CompletedTask;
+        }
+
+        _angefordert = File.Exists(_merker);
+        _grundwerte = GrundwerteLaden();
+        if (_angefordert || _grundwerte is not null)
+        {
+            logger.LogWarning("Eine Warmwasserladung vom letzten Lauf ist noch offen und wird zurückgenommen.");
             _ueberwachung = new CancellationTokenSource();
-            _ = ZuruecknehmenAsync(_ueberwachung.Token);
+            _ = AufraeumenAsync(_ueberwachung.Token);
         }
 
         return Task.CompletedTask;
@@ -167,7 +301,7 @@ public sealed class HaustechnikDienst(
     // Bei einem Neustart (Deploy) ginge die Überwachung verloren, deshalb die Anforderung vorher zurücknehmen.
     public async Task StopAsync(CancellationToken ct)
     {
-        if (!_angefordert)
+        if (!_angefordert && _grundwerte is null)
         {
             return;
         }
@@ -183,56 +317,66 @@ public sealed class HaustechnikDienst(
     }
 
     // Verfolgt die Temperatur, bis das Ziel erreicht ist, die Wärmepumpe von selbst aufhört oder die Höchstdauer abläuft.
-    private async Task UeberwachenAsync(Warmwasserladung ladung, CancellationToken abbruch)
+    private async Task UeberwachenAsync(CancellationToken abbruch)
     {
         try
         {
             var pausen = 0;
-            while (ladung.Zustand == Ladezustand.Laeuft)
+            while (Ladung is { Zustand: Ladezustand.Laeuft } vorher)
             {
                 await Task.Delay(TimeSpan.FromSeconds(Math.Clamp(_e.WarmwasserPruefSekunden, 1, 300)), abbruch);
                 var werte = await WerteAsync(abbruch, "warmwasser", "ww-aus", "betriebsart");
-                var jetzt = DateTimeOffset.UtcNow;
-
-                ladung = ladung with
+                lock (_stand)
                 {
-                    Temperatur = werte["warmwasser"] ?? ladung.Temperatur,
-                    Ziel = werte["ww-aus"] ?? ladung.Ziel
-                };
-
-                if (werte["betriebsart"] is { } art)
-                {
-                    if (art == BetriebsartWarmwasser)
+                    abbruch.ThrowIfCancellationRequested();
+                    if (Ladung is not { } ladung)
                     {
-                        pausen = 0;
-                        ladung = ladung with { LaedtSeit = ladung.LaedtSeit ?? jetzt };
+                        return;
                     }
-                    else if (ladung.LaedtSeit is not null && art != BetriebsartAbtauen)
+
+                    var jetzt = DateTimeOffset.UtcNow;
+
+                    // Wurde das Ziel seit dem Lesen angehoben, ist der gelesene Wert veraltet.
+                    var ziel = ladung.Ziel == vorher.Ziel ? werte["ww-aus"] ?? ladung.Ziel : ladung.Ziel;
+                    if (ziel < ladung.Ziel && _grundwerte is not null)
                     {
-                        // Die Regelung misst mit eigenem Fühler und kann etwas vor der angezeigten Zieltemperatur aufhören.
-                        pausen++;
+                        logger.LogWarning("Die Ausschalttemperatur wurde während der Ladung von außen auf {Ziel} °C gesenkt.", ziel);
                     }
-                }
 
-                if (ladung.Fehlend <= 0 || pausen >= 2)
-                {
-                    ladung = ladung with { Zustand = Ladezustand.Fertig, Ende = jetzt };
-                }
-                else if (jetzt >= ladung.Bis)
-                {
-                    ladung = ladung with { Zustand = Ladezustand.Zeitlimit, Ende = jetzt };
-                }
+                    ladung = ladung with { Temperatur = werte["warmwasser"] ?? ladung.Temperatur, Ziel = ziel };
+                    if (werte["betriebsart"] is { } art)
+                    {
+                        if (art == BetriebsartWarmwasser)
+                        {
+                            pausen = 0;
+                            ladung = ladung with { LaedtSeit = ladung.LaedtSeit ?? jetzt };
+                        }
+                        else if (ladung.LaedtSeit is not null && art != BetriebsartAbtauen)
+                        {
+                            // Die Regelung misst mit eigenem Fühler und kann etwas vor der angezeigten Zieltemperatur aufhören.
+                            pausen++;
+                        }
+                    }
 
-                abbruch.ThrowIfCancellationRequested();
-                if (ladung.Ende is not null)
-                {
-                    _beendet = ladung;
-                }
+                    if (ladung.Fehlend <= 0 || pausen >= 2)
+                    {
+                        ladung = ladung with { Zustand = Ladezustand.Fertig, Ende = jetzt };
+                    }
+                    else if (jetzt >= ladung.Bis)
+                    {
+                        ladung = ladung with { Zustand = Ladezustand.Zeitlimit, Ende = jetzt };
+                    }
 
-                Ladung = ladung;
+                    if (ladung.Ende is not null)
+                    {
+                        _beendet = ladung;
+                    }
+
+                    Ladung = ladung;
+                }
             }
 
-            await ZuruecknehmenAsync(abbruch);
+            await AufraeumenAsync(abbruch);
         }
         catch (OperationCanceledException)
         {
@@ -240,14 +384,28 @@ public sealed class HaustechnikDienst(
         }
     }
 
-    private async Task ZuruecknehmenAsync(CancellationToken abbruch)
+    // Nimmt die Anforderung zurück und stellt die Temperaturen des Hauses wieder her, bis beides geklappt hat.
+    private async Task AufraeumenAsync(CancellationToken abbruch)
     {
         while (!abbruch.IsCancellationRequested)
         {
             try
             {
-                await AnfordernAsync(0, abbruch);
-                return;
+                await _schalten.WaitAsync(abbruch);
+                try
+                {
+                    if (_angefordert)
+                    {
+                        await AnfordernAsync(0, abbruch);
+                    }
+
+                    await GrundwerteWiederherstellenAsync(abbruch);
+                    return;
+                }
+                finally
+                {
+                    _schalten.Release();
+                }
             }
             catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException)
             {
@@ -256,10 +414,57 @@ public sealed class HaustechnikDienst(
                     return;
                 }
 
-                logger.LogError(ex, "Warmwasser-Anforderung konnte nicht zurückgenommen werden, neuer Versuch in 1 Minute.");
+                logger.LogError(ex, "Die Warmwasserladung konnte nicht zurückgenommen werden, neuer Versuch in 1 Minute.");
                 await Task.Delay(TimeSpan.FromMinutes(1), abbruch).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             }
         }
+    }
+
+    private void GrundwerteMerken(Ladetemperaturen? haus)
+    {
+        _grundwerte = haus;
+        try
+        {
+            if (haus is null)
+            {
+                File.Delete(_grundwerteDatei);
+                return;
+            }
+
+            // Erst daneben schreiben, dann austauschen, damit nach einem Absturz keine halbe Datei gelesen wird.
+            Directory.CreateDirectory(Path.GetDirectoryName(_grundwerteDatei)!);
+            var neu = _grundwerteDatei + ".neu";
+            File.WriteAllText(neu, string.Create(CultureInfo.InvariantCulture, $"{haus.Ab} {haus.Bis}"));
+            File.Move(neu, _grundwerteDatei, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Ohne die Datei klappt alles außer dem Wiederherstellen nach einem Absturz.
+            logger.LogError(ex, "Die Warmwasser-Temperaturen des Hauses konnten nicht gemerkt werden.");
+        }
+    }
+
+    private Ladetemperaturen? GrundwerteLaden()
+    {
+        try
+        {
+            if (File.Exists(_grundwerteDatei))
+            {
+                var teile = File.ReadAllText(_grundwerteDatei).Split(' ');
+                if (teile.Length == 2 && byte.TryParse(teile[0], out var ab) && byte.TryParse(teile[1], out var bis))
+                {
+                    return new(ab, bis);
+                }
+
+                logger.LogError("Die gemerkten Warmwasser-Temperaturen des Hauses sind beschädigt. Bitte an der Wärmepumpe prüfen.");
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogError(ex, "Die gemerkten Warmwasser-Temperaturen des Hauses konnten nicht gelesen werden.");
+        }
+
+        return null;
     }
 
     /// <summary>Liest einzelne Werte der Wärmepumpe. Nicht lesbare Werte sind null.</summary>

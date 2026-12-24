@@ -35,6 +35,9 @@ public sealed record Warmwasserladung(
     }
 }
 
+/// <summary>Einschalttemperatur ("Lädt ab") und Ausschalttemperatur ("Lädt bis") in °C.</summary>
+public sealed record Ladetemperaturen(int Ab, int Bis);
+
 /// <summary>Regeln für die Warmwasser-Temperaturen (Register 1033 und 1034 der IDM).</summary>
 public static class WarmwasserRegeln
 {

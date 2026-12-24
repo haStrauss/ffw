@@ -27,6 +27,12 @@ public class HaustechnikModel(
 
     public Planstand Zeitplan => zeitplan.Stand(DateTimeOffset.UtcNow);
 
+    /// <summary>
+    /// Temperaturen des Hauses für das Popup. Während der Ladung für einen anderen Zeitplan zeigt die Kachel dessen Werte.
+    /// </summary>
+    public (double? Ab, double? Bis) Haustemperaturen
+        => dienst.Grundwerte is { } haus ? (haus.Ab, haus.Bis) : (Zahl("ww-ein"), Zahl("ww-aus"));
+
     [TempData]
     public string? Meldung { get; set; }
 
@@ -93,7 +99,7 @@ public class HaustechnikModel(
             }
             else if (await dienst.WarmwasserTemperaturenSetzenAsync(ein, aus, ct))
             {
-                Meldung = $"Gespeichert: Warmwasser lädt ab {ein} °C und bis {aus} °C.";
+                Meldung = $"Gespeichert: Warmwasser lädt ab {ein} °C und bis {aus} °C{(dienst.Grundwerte is null ? "" : ", sobald die laufende Ladung fertig ist")}.";
             }
             else
             {
