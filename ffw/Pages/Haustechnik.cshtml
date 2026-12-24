@@ -48,7 +48,7 @@
         <div data-live="zeitplan">
             <partial name="_Warmwasserzeitplan" model="Model.Zeitplan" />
         </div>
-        <button type="button" class="btn btn-outline-secondary" id="ht-zeitplan-knopf" aria-haspopup="dialog">Zeitplan bearbeiten</button>
+        <button type="button" class="btn btn-outline-secondary" id="ht-zeitplan-knopf" aria-haspopup="dialog">Zeitplan @(Model.Lokal ? "bearbeiten" : "ansehen")</button>
     </div>
 </section>
 
@@ -96,7 +96,7 @@
     </form>
 </dialog>
 
-<dialog class="ht-dialog ht-dialog-breit" id="ht-zeitplan" aria-labelledby="ht-zeitplan-titel">
+<dialog class="ht-dialog ht-dialog-breit" id="ht-zeitplan" aria-labelledby="ht-zeitplan-titel" data-nur-ansehen="@(Model.Lokal ? "false" : "true")">
     <form method="post" asp-page-handler="Zeitplan">
         <h2 id="ht-zeitplan-titel">Zeitplan für das Warmwasser</h2>
         <input type="hidden" name="plan" />
@@ -109,11 +109,21 @@
             </div>
             <partial name="_Warmwasserrad" />
         </div>
-        <button type="button" class="btn btn-link px-0" id="ht-plan-alle">Diesen Tag für alle Tage übernehmen</button>
+        @if (Model.Lokal)
+        {
+            <button type="button" class="btn btn-link px-0" id="ht-plan-alle">Diesen Tag für alle Tage übernehmen</button>
+        }
+        else
+        {
+            <p class="mb-2">Diesen Zeitplan kann man nur zu Hause über den Zugang ohne Anmeldung ändern.</p>
+        }
         <p class="form-text">Ist das Warmwasser in einer grünen Stunde @WarmwasserRegeln.PlanDauer.TotalMinutes Minuten lang mindestens @WarmwasserRegeln.PlanDifferenz.ToString("0.0", System.Globalization.CultureInfo.GetCultureInfo("de-DE")) °C kälter als „Lädt ab“, wird es bis „Lädt bis“ geladen, auch über das Ende der Stunde hinaus. Nach jeder Ladung macht der Zeitplan @WarmwasserRegeln.PlanPause.TotalMinutes Minuten Pause.</p>
         <div class="ht-dialog-knoepfe">
-            <button type="button" class="btn btn-outline-secondary" data-schliessen>Abbrechen</button>
-            <button type="submit" class="btn btn-danger">Speichern</button>
+            <button type="button" class="btn btn-outline-secondary" data-schliessen>@(Model.Lokal ? "Abbrechen" : "Schließen")</button>
+            @if (Model.Lokal)
+            {
+                <button type="submit" class="btn btn-danger">Speichern</button>
+            }
         </div>
     </form>
 </dialog>

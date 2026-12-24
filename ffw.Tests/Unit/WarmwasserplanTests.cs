@@ -79,16 +79,39 @@ public sealed class WarmwasserplanDienstTests : WarmwasserladungBasis
     // Donnerstag, 10 Uhr in Deutschland.
     private static readonly DateTimeOffset ZehnUhr = new(2026, 12, 24, 9, 0, 0, TimeSpan.Zero);
 
+    private readonly SpeicherAttrappe _speicher = new();
     private readonly WarmwasserplanDienst _zeitplan;
 
     public WarmwasserplanDienstTests()
     {
         _zeitplan = NeuerZeitplan();
-        _zeitplan.Speichern(WarmwasserplanTests.Plan((3, 10), (3, 11)));
+        _zeitplan.SpeichernAsync(WarmwasserplanTests.Plan((3, 10), (3, 11)), default).GetAwaiter().GetResult();
     }
 
+    /// <summary>Merkt sich den Plan statt der Datenbank.</summary>
+    private sealed class SpeicherAttrappe : IWarmwasserProfilSpeicher
+    {
+        public bool Kaputt { get; set; }
+
+        private Warmwasserplan Plan { get; set; } = Warmwasserplan.Leer;
+
+        public Task<Warmwasserplan> HausplanLadenAsync(CancellationToken ct) => Task.FromResult(Plan);
+
+        public Task HausplanSpeichernAsync(Warmwasserplan plan, CancellationToken ct)
+        {
+            if (Kaputt)
+            {
+                throw new InvalidOperationException("Datenbank nicht erreichbar");
+            }
+
+            Plan = plan;
+            return Task.CompletedTask;
+        }
+    }
+
+
     private WarmwasserplanDienst NeuerZeitplan() => new(
-        Dienst, Options.Create(Einstellungen), new TestUmgebung(), NullLogger<WarmwasserplanDienst>.Instance);
+        Dienst, _speicher, Options.Create(Einstellungen), NullLogger<WarmwasserplanDienst>.Instance);
 
     /// <summary>Prüft jede Minute, von der ersten bis zur letzten angegebenen Minute nach 10 Uhr.</summary>
     private async Task PruefenAsync(int von, int bis)
@@ -190,7 +213,7 @@ public sealed class WarmwasserplanDienstTests : WarmwasserladungBasis
     [Fact]
     public async Task Nach_einer_von_Hand_beendeten_Ladung_macht_der_Zeitplan_Pause()
     {
-        _zeitplan.Speichern(WarmwasserplanTests.Immer);
+        await _zeitplan.SpeichernAsync(WarmwasserplanTests.Immer, default);
         await Dienst.WarmwasserStartenAsync(default);
         await Dienst.WarmwasserStoppenAsync(default);
         var ende = Dienst.ZuletztBeendet!.Value;
@@ -248,13 +271,13 @@ public sealed class WarmwasserplanDienstTests : WarmwasserladungBasis
     }
 
     [Fact]
-    public async Task Ein_beschaedigter_Plan_schaltet_den_Zeitplan_aus()
+    public async Task Scheitert_das_Speichern_gilt_der_alte_Plan_weiter()
     {
-        await File.WriteAllTextAsync(Path.Combine(Einstellungen.Speicherpfad!, "warmwasser-zeitplan.txt"), "111");
-        using var danach = NeuerZeitplan();
-        await danach.StartAsync(default);
+        var bisher = _zeitplan.Stand(ZehnUhr).Plan;
+        _speicher.Kaputt = true;
 
-        Assert.True(danach.Stand(ZehnUhr).Plan.IstLeer);
-        await danach.StopAsync(default);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _zeitplan.SpeichernAsync(WarmwasserplanTests.Immer, default));
+
+        Assert.Equal(bisher.ToString(), _zeitplan.Stand(ZehnUhr).Plan.ToString());
     }
 }

@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Globalization;
 using System.Net.Sockets;
 using ffw.Services.Haustechnik;
@@ -5,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.EntityFrameworkCore;
 
 namespace ffw.Pages;
 
@@ -16,7 +18,7 @@ public class HaustechnikModel(
     public Geraetestand Waermepumpe { get; private set; } = new([], null);
     public Geraetestand Pv { get; private set; } = new([], null);
 
-    /// <summary>Aufruf ohne Anmeldung aus dem Heimnetz: gleiche Funktionen, aber ohne Konto und ohne Links zu den anderen Seiten.</summary>
+    /// <summary>Aufruf ohne Anmeldung aus dem Heimnetz: ohne Konto und ohne Links zu den anderen Seiten. Nur hier lässt sich der Zeitplan des Hauses ändern.</summary>
     public bool Lokal => LokalerZugang.IstLokal(HttpContext);
 
     /// <summary>Laufende oder in den letzten zwei Stunden beendete Ladung.</summary>
@@ -99,8 +101,14 @@ public class HaustechnikModel(
             }
         });
 
-    public IActionResult OnPostZeitplan(string? plan)
+    public async Task<IActionResult> OnPostZeitplanAsync(string? plan)
     {
+        if (!Lokal)
+        {
+            Hinweis = "Den Zeitplan des Hauses kann man nur zu Hause über den Zugang ohne Anmeldung ändern. Es wurde nichts geändert.";
+            return RedirectToPage();
+        }
+
         if (Warmwasserplan.Lesen(plan) is not { } neu)
         {
             Hinweis = "Der Zeitplan war unvollständig. Es wurde nichts geändert.";
@@ -109,10 +117,10 @@ public class HaustechnikModel(
 
         try
         {
-            zeitplan.Speichern(neu);
+            await zeitplan.SpeichernAsync(neu, CancellationToken.None);
             Meldung = neu.IstLeer ? "Der Zeitplan ist jetzt leer und damit ausgeschaltet." : "Der Zeitplan wurde gespeichert.";
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is DbUpdateException or DbException or InvalidOperationException)
         {
             logger.LogError(ex, "Der Warmwasser-Zeitplan konnte nicht gespeichert werden.");
             Hinweis = "Der Zeitplan konnte nicht gespeichert werden, es gilt weiter der bisherige.";
