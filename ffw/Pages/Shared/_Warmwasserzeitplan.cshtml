@@ -1,34 +1,42 @@
 @using System.Globalization
 @using ffw.Services.Haustechnik
-@model Planstand
+@model HaustechnikModel
 @{
     var de = CultureInfo.GetCultureInfo("de-DE");
     var utc = DateTimeOffset.UtcNow;
     var jetzt = Warmwasserplan.Ortszeit(utc);
-    var wechsel = Model.Plan.NaechsterWechsel(jetzt);
+    var stand = Model.Zeitplan;
+    var alle = Warmwasserplan.Vereinigt(stand.Profile.Select(p => p.Plan));
+    var wechsel = alle.NaechsterWechsel(jetzt);
+    var aktiv = stand.Profile.Where(p => p.Plan.Geplant(jetzt)).ToList();
 
     // Heute genügt die Uhrzeit, sonst kommt der Wochentag dazu.
     string Wann(DateTime zeit) => zeit.Date == jetzt.Date ? $"{zeit.Hour} Uhr" : $"{zeit.ToString("dddd", de)}, {zeit.Hour} Uhr";
+    string Wer(DateTime zeit) => string.Join(", ", stand.Profile.Where(p => p.Plan.Geplant(zeit)).Select(p => p.Name));
 }
-@* Das Popup liest Plan und aktuelle Stunde beim Öffnen von hier, damit es nie einen veralteten Stand zeigt. *@
-<div id="ht-plan-stand" data-plan="@Model.Plan" data-jetzt="@(Warmwasserplan.Tag(jetzt) * Warmwasserplan.Stunden + jetzt.Hour)">
-    @if (Model.Plan.IstLeer)
+@* Das Popup liest Zeitpläne und aktuelle Stunde beim Öffnen von hier, damit es nie einen veralteten Stand zeigt. *@
+<div id="ht-plan-stand" data-zeitplaene="@Model.ZeitplaeneJson" data-jetzt="@(Warmwasserplan.Tag(jetzt) * Warmwasserplan.Stunden + jetzt.Hour)">
+    @if (alle.IstLeer)
     {
         <p>Kein Zeitplan eingestellt.</p>
     }
-    else if (!Model.Plan.Geplant(jetzt))
+    else if (aktiv.Count == 0)
     {
-        <p>Nächstes Zeitfenster: @Wann(wechsel!.Value)</p>
+        <p>Nächstes Zeitfenster: @Wann(wechsel!.Value) (@Wer(wechsel.Value))</p>
     }
     else
     {
-        <p><strong>Zeitplan aktiv</strong>@(wechsel is { } ende ? $" bis {Wann(ende)}" : ", rund um die Uhr")</p>
-        @if (Model.ZuKaltSeit is { } seit)
+        <p><strong>Zeitplan aktiv</strong>@(wechsel is { } ende ? $" bis {Wann(ende)}" : ", rund um die Uhr") (@Wer(jetzt))</p>
+        @if (Model.Haustemperaturen is ({ } ab, { } bis) && Zeitplanprofil.Hoechste(aktiv, new((int)ab, (int)bis)) is { } ziel)
+        {
+            <p class="ht-name">Lädt ab @ziel.Ab °C bis @ziel.Bis °C.</p>
+        }
+        @if (stand.ZuKaltSeit is { } seit)
         {
             var rest = Math.Max(1, (int)Math.Ceiling((seit + WarmwasserRegeln.PlanDauer - utc).TotalMinutes));
             <p class="ht-name">Das Warmwasser ist zu kalt. Bleibt es so, startet die Ladung in etwa @rest Min.</p>
         }
-        else if (Model.PauseBis is { } pause)
+        else if (stand.PauseBis is { } pause)
         {
             <p class="ht-name">Nach der letzten Ladung startet der Zeitplan frühestens um @Warmwasserplan.Ortszeit(pause).ToString("HH:mm", de) Uhr wieder.</p>
         }

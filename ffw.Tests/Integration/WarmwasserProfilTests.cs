@@ -1,5 +1,6 @@
 using ffw.Data;
 using ffw.Services.Haustechnik;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -26,6 +27,8 @@ public sealed class WarmwasserProfilTests(AnwendungFixture app) : IAsyncLifetime
     public async Task DisposeAsync()
     {
         File.Delete(AlteDatei);
+        await app.DatenbankAsync(db => db.WarmwasserProfile.Where(p => p.BenutzerId != null).ExecuteDeleteAsync());
+        await app.Anwendung.Services.GetRequiredService<WarmwasserplanDienst>().LadenAsync(default);
         await app.Anwendung.Services.GetRequiredService<WarmwasserplanDienst>().SpeichernAsync(Warmwasserplan.Leer, default);
     }
 
@@ -67,29 +70,89 @@ public sealed class WarmwasserProfilTests(AnwendungFixture app) : IAsyncLifetime
         Assert.Contains("Der Zeitplan wurde gespeichert.", text);
         Assert.Contains("Nächstes Zeitfenster:", text);
         Assert.Contains("Zeitplan bearbeiten", text);
-        Assert.Contains($"data-plan=\"{plan}\"", text);
+        Assert.Contains($"\"plan\":\"{plan}\"", text);
         Assert.Equal(plan, Assert.Single(await ProfileAsync(), p => p.BenutzerId == null).Plan);
 
         await AnwendungFixture.FormularAsync(client, Seite, "Zeitplan", ("plan", "111"));
         text = await AnwendungFixture.SeitentextAsync(client, Seite);
         Assert.Contains("Der Zeitplan war unvollständig.", text);
-        Assert.Contains($"data-plan=\"{plan}\"", text);
+        Assert.Contains($"\"plan\":\"{plan}\"", text);
+    }
+
+    private static Task<HttpResponseMessage> SpeichernAsync(HttpClient client, string plan, string name, string farbe, int ab = 40, int bis = 46)
+        => AnwendungFixture.FormularAsync(client, Seite, "Zeitplan",
+            ("plan", plan), ("name", name), ("farbe", farbe), ("ein", $"{ab}"), ("aus", $"{bis}"));
+
+    [Fact]
+    public async Task Angemeldet_speichert_man_den_eigenen_Zeitplan_und_nicht_den_des_Hauses()
+    {
+        var email = await app.BenutzerAnlegenAsync(Rollen.Haustechnik);
+        var client = await app.AngemeldeterClientAsync(email);
+        var plan = EineStunde();
+
+        await SpeichernAsync(client, plan, " Anna ", "blau");
+
+        Assert.Contains("Der Zeitplan wurde gespeichert.", await AnwendungFixture.SeitentextAsync(client, Seite));
+        var id = await BenutzerIdAsync(email);
+        var profile = await ProfileAsync();
+        var anna = Assert.Single(profile, p => p.BenutzerId == id);
+        Assert.Equal(("Anna", "blau", plan, 40, 46), (anna.Name, anna.Farbe, anna.Plan, anna.LaedtAb, anna.LaedtBis));
+        Assert.True(Warmwasserplan.Lesen(Assert.Single(profile, p => p.BenutzerId == null).Plan)!.IstLeer);
     }
 
     [Fact]
-    public async Task Angemeldet_laesst_sich_der_Zeitplan_des_Hauses_nur_ansehen()
+    public async Task Alle_sehen_die_Zeitplaene_der_anderen_aber_nicht_deren_E_Mail()
     {
-        var plan = EineStunde();
-        await app.Anwendung.Services.GetRequiredService<WarmwasserplanDienst>().SpeichernAsync(Warmwasserplan.Lesen(plan)!, default);
-        var client = await app.AngemeldeterClientAsync(await app.BenutzerAnlegenAsync(Rollen.Haustechnik));
+        var email = await app.BenutzerAnlegenAsync(Rollen.Haustechnik);
+        await SpeichernAsync(await app.AngemeldeterClientAsync(email), EineStunde(), "Anna", "blau");
+        using var zuHause = app.LokalerClient();
+        var bernd = await app.AngemeldeterClientAsync(await app.BenutzerAnlegenAsync(Rollen.Haustechnik));
 
-        await AnwendungFixture.FormularAsync(client, Seite, "Zeitplan", ("plan", Warmwasserplan.Leer.ToString()));
+        foreach (var client in new[] { zuHause, bernd })
+        {
+            var text = await AnwendungFixture.SeitentextAsync(client, Seite);
+            Assert.Contains("\"name\":\"Anna\"", text);
+            Assert.DoesNotContain(email, text);
+        }
 
-        var text = await AnwendungFixture.SeitentextAsync(client, Seite);
-        Assert.Contains("kann man nur zu Hause", text);
-        Assert.Contains("Zeitplan ansehen", text);
-        Assert.Contains($"data-plan=\"{plan}\"", text);
-        Assert.Equal(plan, Assert.Single(await ProfileAsync(), p => p.BenutzerId == null).Plan);
+        // Eine vergebene Farbe bekommt kein zweiter.
+        await SpeichernAsync(bernd, EineStunde(), "Bernd", "blau");
+        Assert.Contains("Diese Farbe hat schon jemand anderes.", await AnwendungFixture.SeitentextAsync(bernd, Seite));
+        Assert.DoesNotContain(await ProfileAsync(), p => p.Name == "Bernd");
+    }
+
+    [Fact]
+    public async Task Verliert_der_Benutzer_den_Zugriff_gilt_sein_Zeitplan_nicht_mehr()
+    {
+        var email = await app.BenutzerAnlegenAsync(Rollen.Haustechnik);
+        var id = await BenutzerIdAsync(email);
+        await SpeichernAsync(await app.AngemeldeterClientAsync(email), EineStunde(), "Anna", "blau");
+        async Task<bool> AktivAsync() => Assert.Single(await Speicher.LadenAsync(default), p => p.BenutzerId == id).Aktiv;
+        Task<bool> AendernAsync(Func<UserManager<IdentityUser>, IdentityUser, Task> aktion) => app.BenutzerAsync(async b =>
+        {
+            await aktion(b, (await b.FindByIdAsync(id))!);
+            return true;
+        });
+        Assert.True(await AktivAsync());
+
+        // Die kurze Sperre nach falschen Passwörtern zählt nicht, die von Hand schon.
+        await AendernAsync((b, u) => b.SetLockoutEndDateAsync(u, DateTimeOffset.UtcNow.AddMinutes(15)));
+        Assert.True(await AktivAsync());
+        await AendernAsync((b, u) => b.SetLockoutEndDateAsync(u, DateTimeOffset.UtcNow.AddYears(100)));
+        Assert.False(await AktivAsync());
+        await AendernAsync((b, u) => b.SetLockoutEndDateAsync(u, null));
+        Assert.True(await AktivAsync());
+
+        await AendernAsync((b, u) => b.RemoveFromRoleAsync(u, Rollen.Haustechnik));
+        Assert.False(await AktivAsync());
+    }
+
+    [Fact]
+    public async Task Der_eingetragene_Benutzer_braucht_die_Gruppe_nicht()
+    {
+        await SpeichernAsync(await app.AngemeldeterClientAsync(AnwendungFixture.AdminEmail), EineStunde(), "Chef", "rot");
+
+        Assert.True(Assert.Single(await Speicher.LadenAsync(default), p => p.Name == "Chef").Aktiv);
     }
 
     // --- Übernahme des bisherigen Zeitplans ---
@@ -106,7 +169,7 @@ public sealed class WarmwasserProfilTests(AnwendungFixture app) : IAsyncLifetime
         Assert.Equal((WarmwasserProfil.HausName, WarmwasserProfil.HausFarbe, plan), (haus.Name, haus.Farbe, haus.Plan));
 
         // Ab jetzt zählt nur noch die Datenbank.
-        await Speicher.HausplanSpeichernAsync(Warmwasserplan.Leer, default);
+        await Speicher.SpeichernAsync(Zeitplanprofil.Haus(Warmwasserplan.Leer), default);
         Assert.True((await HausplanAsync()).IstLeer);
     }
 
@@ -139,7 +202,7 @@ public sealed class WarmwasserProfilTests(AnwendungFixture app) : IAsyncLifetime
     [Fact]
     public async Task Haus_und_Farben_gibt_es_nur_einmal()
     {
-        await Speicher.HausplanSpeichernAsync(Warmwasserplan.Leer, default);
+        await Speicher.SpeichernAsync(Zeitplanprofil.Haus(Warmwasserplan.Leer), default);
         var id = await BenutzerIdAsync(await app.BenutzerAnlegenAsync(Rollen.Haustechnik));
 
         await Assert.ThrowsAsync<DbUpdateException>(() => AnlegenAsync(null, "test-haus"));

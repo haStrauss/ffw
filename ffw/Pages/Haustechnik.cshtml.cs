@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Globalization;
 using System.Net.Sockets;
+using System.Text.Json;
 using ffw.Services.Haustechnik;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -18,7 +19,10 @@ public class HaustechnikModel(
     public Geraetestand Waermepumpe { get; private set; } = new([], null);
     public Geraetestand Pv { get; private set; } = new([], null);
 
-    /// <summary>Aufruf ohne Anmeldung aus dem Heimnetz: ohne Konto und ohne Links zu den anderen Seiten. Nur hier lässt sich der Zeitplan des Hauses ändern.</summary>
+    /// <summary>
+    /// Aufruf ohne Anmeldung aus dem Heimnetz: ohne Konto und ohne Links zu den anderen Seiten. Nur hier lassen sich
+    /// Zeitplan und Temperaturen des Hauses ändern.
+    /// </summary>
     public bool Lokal => LokalerZugang.IstLokal(HttpContext);
 
     /// <summary>Laufende oder in den letzten zwei Stunden beendete Ladung.</summary>
@@ -26,6 +30,39 @@ public class HaustechnikModel(
         => dienst.Ladung is { } l && (l.Ende is null || l.Ende > DateTimeOffset.UtcNow.AddHours(-2)) ? l : null;
 
     public Planstand Zeitplan => zeitplan.Stand(DateTimeOffset.UtcNow);
+
+    /// <summary>Wem der Zeitplan gehört, den man auf dieser Seite ändern kann. Null zu Hause ohne Anmeldung, das ist das Haus.</summary>
+    private string? BenutzerId => Lokal ? null
+        : signInManager.UserManager.GetUserId(User) ?? throw new InvalidOperationException("Der Benutzer hat keine Kennung.");
+
+    /// <summary>Der eigene Zeitplan. Wer noch keinen hat, beginnt mit einem leeren und den Temperaturen des Hauses.</summary>
+    public Zeitplanprofil Eigenes => zeitplan.Profil(BenutzerId) ?? new(BenutzerId, "",
+        Planfarbe.Waehlbar.FirstOrDefault(f => !VergebeneFarben.Contains(f.Kennung))?.Kennung ?? "", Warmwasserplan.Leer, Vorschlag);
+
+    public IReadOnlySet<string> VergebeneFarben => zeitplan.VergebeneFarben(BenutzerId);
+
+    private Ladetemperaturen Vorschlag
+        => Haustemperaturen is ({ } ab, { } bis) && WarmwasserRegeln.EingabeFehler((int)ab, (int)bis) is null ? new((int)ab, (int)bis) : new(37, 42);
+
+    /// <summary>Zeitpläne für das Rad: der eigene zuerst, dann alle anderen, in denen etwas geplant ist.</summary>
+    public string ZeitplaeneJson
+    {
+        get
+        {
+            var eigenes = Eigenes;
+            return JsonSerializer.Serialize(Zeitplan.Profile
+                .Where(p => p.BenutzerId != eigenes.BenutzerId && !p.Plan.IstLeer)
+                .Prepend(eigenes)
+                .Select(p => new
+                {
+                    name = p.Name,
+                    farbe = Planfarbe.HexVon(p.Farbe),
+                    plan = p.Plan.ToString(),
+                    ab = p.Temperaturen?.Ab ?? Haustemperaturen.Ab,
+                    bis = p.Temperaturen?.Bis ?? Haustemperaturen.Bis
+                }));
+        }
+    }
 
     /// <summary>
     /// Temperaturen des Hauses für das Popup. Während der Ladung für einen anderen Zeitplan zeigt die Kachel dessen Werte.
@@ -79,7 +116,8 @@ public class HaustechnikModel(
     public Task<IActionResult> OnPostStartAsync()
         => SchaltenAsync(async ct =>
         {
-            Hinweis = await dienst.WarmwasserStartenAsync(ct);
+            // Wer eigene Temperaturen hat, lädt mit diesen, sonst gelten die des Hauses.
+            Hinweis = await dienst.WarmwasserStartenAsync(ct, zeitplan.Profil(BenutzerId)?.Temperaturen);
             Meldung = Hinweis is null ? "Warmwasserladung wurde angefordert." : null;
         });
 
@@ -93,7 +131,11 @@ public class HaustechnikModel(
     public Task<IActionResult> OnPostTemperaturenAsync(int ein, int aus)
         => SchaltenAsync(async ct =>
         {
-            if (WarmwasserRegeln.EingabeFehler(ein, aus) is { } fehler)
+            if (!Lokal)
+            {
+                Hinweis = "Die Temperaturen des Hauses kann man nur zu Hause über den Zugang ohne Anmeldung ändern. Es wurde nichts geändert.";
+            }
+            else if (WarmwasserRegeln.EingabeFehler(ein, aus) is { } fehler)
             {
                 Hinweis = fehler + " Es wurde nichts geändert.";
             }
@@ -107,24 +149,29 @@ public class HaustechnikModel(
             }
         });
 
-    public async Task<IActionResult> OnPostZeitplanAsync(string? plan)
+    /// <summary>
+    /// Speichert den eigenen Zeitplan. Zu Hause ohne Anmeldung ist das der des Hauses, dessen Name und Farbe feststehen und
+    /// dessen Temperaturen an der Wärmepumpe selbst eingestellt sind (siehe <see cref="OnPostTemperaturenAsync"/>).
+    /// </summary>
+    public async Task<IActionResult> OnPostZeitplanAsync(string? plan, string? name, string? farbe, int ein, int aus)
     {
-        if (!Lokal)
-        {
-            Hinweis = "Den Zeitplan des Hauses kann man nur zu Hause über den Zugang ohne Anmeldung ändern. Es wurde nichts geändert.";
-            return RedirectToPage();
-        }
-
         if (Warmwasserplan.Lesen(plan) is not { } neu)
         {
             Hinweis = "Der Zeitplan war unvollständig. Es wurde nichts geändert.";
             return RedirectToPage();
         }
 
+        var profil = Lokal ? Zeitplanprofil.Haus(neu) : new(BenutzerId, name?.Trim() ?? "", farbe ?? "", neu, new(ein, aus));
         try
         {
-            await zeitplan.SpeichernAsync(neu, CancellationToken.None);
-            Meldung = neu.IstLeer ? "Der Zeitplan ist jetzt leer und damit ausgeschaltet." : "Der Zeitplan wurde gespeichert.";
+            if (await zeitplan.SpeichernAsync(profil, CancellationToken.None) is { } fehler)
+            {
+                Hinweis = fehler + " Es wurde nichts geändert.";
+            }
+            else
+            {
+                Meldung = neu.IstLeer ? "Gespeichert. Der Zeitplan ist leer und startet deshalb nichts." : "Der Zeitplan wurde gespeichert.";
+            }
         }
         catch (Exception ex) when (ex is DbUpdateException or DbException or InvalidOperationException)
         {

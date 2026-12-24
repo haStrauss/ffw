@@ -68,26 +68,33 @@
     });
 
     // ---- Popups ----
-    const temperaturen = document.getElementById('ht-temperaturen');
+    const temperaturen = document.getElementById('ht-temperaturen'); // nur zu Hause ohne Anmeldung
     const hinweis = document.getElementById('ht-hinweis');
 
     // Meldet den zu kleinen Abstand schon beim Eingeben, der Server prüft ihn beim Speichern noch einmal.
-    function abstandPruefen() {
-        const ein = document.getElementById('ht-ein');
-        const aus = document.getElementById('ht-aus');
-        const abstand = Number(temperaturen.querySelector('form').dataset.abstand);
-        const zuNah = ein.value !== '' && aus.value !== '' && Number(aus.value) - Number(ein.value) < abstand;
-        aus.setCustomValidity(zuNah ? `Die Ausschalttemperatur muss mindestens ${abstand} °C über der Einschalttemperatur liegen.` : '');
+    for (const eingaben of document.querySelectorAll('form[data-abstand]')) {
+        const { ein, aus } = eingaben.elements;
+        if (ein && aus) {
+            eingaben.addEventListener('input', () => {
+                const abstand = Number(eingaben.dataset.abstand);
+                const zuNah = ein.value !== '' && aus.value !== '' && Number(aus.value) - Number(ein.value) < abstand;
+                aus.setCustomValidity(zuNah ? `„Lädt bis“ muss mindestens ${abstand} °C über „Lädt ab“ liegen.` : '');
+            });
+        }
     }
 
-    temperaturen.addEventListener('input', abstandPruefen);
-
+    // Zu Hause gibt es ein eigenes Popup für die Temperaturen des Hauses, angemeldet stehen die eigenen beim Zeitplan.
     function temperaturenOeffnen() {
-        const kachel = document.getElementById('ht-warmwasser-knopf');
-        document.getElementById('ht-ein').value = kachel.dataset.ein ?? '';
-        document.getElementById('ht-aus').value = kachel.dataset.aus ?? '';
-        abstandPruefen();
         hinweis.close();
+        if (!temperaturen) {
+            document.getElementById('ht-zeitplan-knopf').click();
+            return;
+        }
+        const kachel = document.getElementById('ht-warmwasser-knopf');
+        const eingaben = temperaturen.querySelector('form');
+        eingaben.elements.ein.value = kachel.dataset.ein ?? '';
+        eingaben.elements.aus.value = kachel.dataset.aus ?? '';
+        eingaben.dispatchEvent(new Event('input'));
         temperaturen.showModal();
     }
 
