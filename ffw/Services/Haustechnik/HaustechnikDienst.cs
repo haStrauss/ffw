@@ -9,6 +9,9 @@ public sealed record Messwert(string Name, string Wert, double? Zahl, RegisterEi
 
 public sealed record Geraetestand(IReadOnlyList<Messwert> Werte, string? Fehler);
 
+/// <summary>Was der Zeitplan wissen muss. Nicht lesbare Werte sind null.</summary>
+public sealed record Warmwasserstand(double? Temperatur, double? Einschalttemperatur, bool Laedt);
+
 /// <summary>Liest Wärmepumpe und PV-Anlage, steuert und überwacht die Warmwasserladung.</summary>
 public sealed class HaustechnikDienst(
     IOptions<HaustechnikEinstellungen> optionen, IHostEnvironment umgebung, ILogger<HaustechnikDienst> logger)
@@ -24,11 +27,7 @@ public sealed class HaustechnikDienst(
 
     // Solange die Anforderung an der Wärmepumpe steht, liegt diese Datei im Datenverzeichnis. Nach einem Absturz oder einem
     // Neustart ohne erreichbare Wärmepumpe weiß die Anwendung dadurch, dass sie noch etwas zurücknehmen muss.
-    private readonly string _merker = Path.Combine(
-        string.IsNullOrWhiteSpace(optionen.Value.Speicherpfad)
-            ? Path.Combine(umgebung.ContentRootPath, "data", "haustechnik")
-            : optionen.Value.Speicherpfad,
-        "warmwasser-angefordert");
+    private readonly string _merker = Path.Combine(optionen.Value.Verzeichnis(umgebung), "warmwasser-angefordert");
     private volatile bool _angefordert;
 
     // Betriebsart der Wärmepumpe (Register 1090): 0 aus, 1 heizen, 2 kühlen, 4 Warmwasser, 8 abtauen.
@@ -36,12 +35,23 @@ public sealed class HaustechnikDienst(
     public const int BetriebsartWarmwasser = 4;
     private const int BetriebsartAbtauen = 8;
 
-    /// <summary>Die zuletzt über die Seite gestartete Ladung, auch wenn sie schon fertig ist.</summary>
+    /// <summary>Die zuletzt über die Seite oder vom Zeitplan gestartete Ladung, auch wenn sie schon fertig ist.</summary>
     public Warmwasserladung? Ladung { get; private set; }
+
+    /// <summary>Wann die letzte Ladung geendet hat, auch wenn sie von Hand beendet wurde.</summary>
+    public DateTimeOffset? ZuletztBeendet => _beendet?.Ende;
+
+    private volatile Warmwasserladung? _beendet;
 
     public Task<Geraetestand> WaermepumpeAsync(CancellationToken ct) => LesenAsync(_e.Waermepumpe, ct);
 
     public Task<Geraetestand> PvAsync(CancellationToken ct) => LesenAsync(_e.Pv, ct);
+
+    public async Task<Warmwasserstand> WarmwasserstandAsync(CancellationToken ct)
+    {
+        var werte = await WerteAsync(ct, "warmwasser", "ww-ein", "betriebsart");
+        return new(werte["warmwasser"], werte["ww-ein"], werte["betriebsart"] == BetriebsartWarmwasser);
+    }
 
     /// <summary>Startet die Ladung. Gibt einen Hinweis zurück, wenn sie nichts bewirken würde und deshalb nicht gestartet wurde.</summary>
     public async Task<string?> WarmwasserStartenAsync(CancellationToken ct)
@@ -98,6 +108,11 @@ public sealed class HaustechnikDienst(
         {
             await AnfordernAsync(0, ct);
             _ueberwachung?.Cancel();
+            if (Ladung is { Zustand: Ladezustand.Laeuft } laufend)
+            {
+                _beendet = laufend with { Ende = DateTimeOffset.UtcNow };
+            }
+
             Ladung = null;
         }
         finally
@@ -209,6 +224,11 @@ public sealed class HaustechnikDienst(
                 }
 
                 abbruch.ThrowIfCancellationRequested();
+                if (ladung.Ende is not null)
+                {
+                    _beendet = ladung;
+                }
+
                 Ladung = ladung;
             }
 

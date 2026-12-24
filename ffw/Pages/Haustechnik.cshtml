@@ -44,6 +44,12 @@
         <button type="submit" class="btn btn-outline-secondary" asp-page-handler="Stopp">Anforderung beenden</button>
     </form>
     <button type="button" class="btn btn-link px-0 mt-2" id="ht-signal" hidden>Signalton für „fertig“ einschalten</button>
+    <div class="ht-zeitplan">
+        <div data-live="zeitplan">
+            <partial name="_Warmwasserzeitplan" model="Model.Zeitplan" />
+        </div>
+        <button type="button" class="btn btn-outline-secondary" id="ht-zeitplan-knopf" aria-haspopup="dialog">Zeitplan bearbeiten</button>
+    </div>
 </section>
 
 <form method="get" class="ht-aktualisieren" id="ht-aktualisieren">
@@ -90,6 +96,28 @@
     </form>
 </dialog>
 
+<dialog class="ht-dialog ht-dialog-breit" id="ht-zeitplan" aria-labelledby="ht-zeitplan-titel">
+    <form method="post" asp-page-handler="Zeitplan">
+        <h2 id="ht-zeitplan-titel">Zeitplan für das Warmwasser</h2>
+        <input type="hidden" name="plan" />
+        <div class="ht-plan">
+            <div class="ht-tage" role="group" aria-label="Wochentag">
+                @foreach (var tag in new[] { "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag" })
+                {
+                    <button type="button" aria-pressed="false" aria-label="@tag" data-tag="@tag">@tag[..2].ToUpperInvariant()</button>
+                }
+            </div>
+            <partial name="_Warmwasserrad" />
+        </div>
+        <button type="button" class="btn btn-link px-0" id="ht-plan-alle">Diesen Tag für alle Tage übernehmen</button>
+        <p class="form-text">Ist das Warmwasser in einer grünen Stunde @WarmwasserRegeln.PlanDauer.TotalMinutes Minuten lang mindestens @WarmwasserRegeln.PlanDifferenz.ToString("0.0", System.Globalization.CultureInfo.GetCultureInfo("de-DE")) °C kälter als „Lädt ab“, wird es bis „Lädt bis“ geladen, auch über das Ende der Stunde hinaus. Nach jeder Ladung macht der Zeitplan @WarmwasserRegeln.PlanPause.TotalMinutes Minuten Pause.</p>
+        <div class="ht-dialog-knoepfe">
+            <button type="button" class="btn btn-outline-secondary" data-schliessen>Abbrechen</button>
+            <button type="submit" class="btn btn-danger">Speichern</button>
+        </div>
+    </form>
+</dialog>
+
 <dialog class="ht-dialog" id="ht-start-abfrage" aria-labelledby="ht-start-titel" aria-describedby="ht-start-text">
     <form method="post" asp-page-handler="Start">
         <h2 id="ht-start-titel">Warmwasser wirklich starten?</h2>
@@ -112,4 +140,5 @@
 
 @section Scripts {
     <script src="~/js/haustechnik.js" asp-append-version="true"></script>
+    <script src="~/js/haustechnik-zeitplan.js" asp-append-version="true"></script>
 }

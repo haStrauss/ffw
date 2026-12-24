@@ -24,6 +24,10 @@ builder.Services.Configure<HaustechnikEinstellungen>(haustechnik);
 builder.Services.AddSingleton<HaustechnikDienst>();
 builder.Services.AddHostedService(dienste => dienste.GetRequiredService<HaustechnikDienst>());
 
+// Nach dem HaustechnikDienst eintragen: Beim Beenden stoppt dann zuerst der Zeitplan und kann keine Ladung mehr starten.
+builder.Services.AddSingleton<WarmwasserplanDienst>();
+builder.Services.AddHostedService(dienste => dienste.GetRequiredService<WarmwasserplanDienst>());
+
 // Anmeldung per E-Mail und Passwort. Es gibt bewusst keine Registrierung:
 // Benutzer werden nur über Admin:Email / Admin:Password angelegt (siehe DatenbankInitialisierer).
 builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();

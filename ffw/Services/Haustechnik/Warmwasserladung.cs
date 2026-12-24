@@ -42,6 +42,20 @@ public static class WarmwasserRegeln
     public const int EinMin = 30, AusMax = 48, Abstand = 2;
     public const int EinMax = AusMax - Abstand, AusMin = EinMin + Abstand;
 
+    /// <summary>Der Zeitplan lädt, wenn das Warmwasser so viele Grad unter der Einschalttemperatur liegt ...</summary>
+    public const double PlanDifferenz = 0.5;
+
+    /// <summary>... und zwar so lange am Stück.</summary>
+    public static readonly TimeSpan PlanDauer = TimeSpan.FromMinutes(10);
+
+    /// <summary>
+    /// So lange startet der Zeitplan nach dem Ende einer Ladung keine neue. Das verhindert ständiges Ein- und Ausschalten,
+    /// wenn die Wärmepumpe aufhört, bevor es am Fühler warm genug ist, oder wenn jemand die Ladung von Hand beendet hat.
+    /// </summary>
+    public static readonly TimeSpan PlanPause = TimeSpan.FromMinutes(60);
+
+    public static bool ZuKalt(double temperatur, double einschalt) => temperatur <= einschalt - PlanDifferenz;
+
     /// <summary>Gibt den Grund zurück, warum die Wärmepumpe nicht laden würde, oder null.</summary>
     public static string? StartHindernis(double temperatur, double einschalt)
         => temperatur < einschalt

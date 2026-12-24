@@ -12,20 +12,20 @@ public abstract class WarmwasserladungBasis : IDisposable
 
     protected WaermepumpeAttrappe Pumpe { get; } = new();
 
+    protected HaustechnikEinstellungen Einstellungen { get; }
+
     protected HaustechnikDienst Dienst { get; }
 
     protected WarmwasserladungBasis()
     {
-        Dienst = new HaustechnikDienst(
-            Options.Create(new HaustechnikEinstellungen
-            {
-                Speicherpfad = _verzeichnis.Pfad,
-                WarmwasserPruefSekunden = 1,
-                WarmwasserMaxMinuten = 1,
-                Waermepumpe = new GeraetEinstellungen { Host = "127.0.0.1", Port = Pumpe.Port, Register = Register() }
-            }),
-            new TestUmgebung(),
-            NullLogger<HaustechnikDienst>.Instance);
+        Einstellungen = new HaustechnikEinstellungen
+        {
+            Speicherpfad = _verzeichnis.Pfad,
+            WarmwasserPruefSekunden = 1,
+            WarmwasserMaxMinuten = 1,
+            Waermepumpe = new GeraetEinstellungen { Host = "127.0.0.1", Port = Pumpe.Port, Register = Register() }
+        };
+        Dienst = new HaustechnikDienst(Options.Create(Einstellungen), new TestUmgebung(), NullLogger<HaustechnikDienst>.Instance);
     }
 
     public void Dispose()

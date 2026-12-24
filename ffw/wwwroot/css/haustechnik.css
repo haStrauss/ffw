@@ -386,3 +386,169 @@
         transform: scaleY(.6);
     }
 }
+
+/* Zeitplan für das Warmwasser */
+.ht-zeitplan {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem 1.5rem;
+    margin-top: 1.25rem;
+    padding-top: 1rem;
+    border-top: 1px solid #dee2e6;
+}
+
+.ht-zeitplan p {
+    margin: 0;
+}
+
+.ht-dialog-breit {
+    width: min(34rem, calc(100vw - 1rem));
+}
+
+.ht-plan {
+    display: flex;
+    align-items: flex-start;
+    gap: 1rem;
+}
+
+.ht-tage {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid #ced4da;
+    border-radius: .375rem;
+}
+
+.ht-tage button {
+    position: relative;
+    min-width: 3.75rem;
+    padding: .55rem 0;
+    color: #33414f;
+    background: #fff;
+    border: 0;
+}
+
+.ht-tage button + button {
+    border-top: 1px solid #ced4da;
+}
+
+.ht-tage button[aria-pressed="true"] {
+    color: #fff;
+    background: #4d7c1f;
+}
+
+.ht-tage button:focus-visible {
+    outline: 3px solid var(--ffw-dunkel);
+    outline-offset: -3px;
+}
+
+/* Punkt: An diesem Tag ist etwas geplant. */
+.ht-tage .ht-geplant::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: .4rem;
+    width: .4rem;
+    height: .4rem;
+    margin-top: -.2rem;
+    background: #6b9a2f;
+    border-radius: 50%;
+}
+
+.ht-tage .ht-geplant[aria-pressed="true"]::after {
+    background: #fff;
+}
+
+.ht-rad {
+    flex: 1;
+    min-width: 0;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.ht-rad-stunde {
+    cursor: pointer;
+    outline: none;
+    /* Ziehen soll Stunden markieren statt zu scrollen. */
+    touch-action: none;
+    fill: #d3d3d3;
+}
+
+.ht-rad-stunde path {
+    stroke: #fff;
+    stroke-width: 4;
+}
+
+.ht-rad-stunde[aria-checked="true"] {
+    fill: #6b9a2f;
+}
+
+.ht-rad-stunde:focus-visible path:first-child {
+    stroke: var(--ffw-dunkel);
+}
+
+/* Die laufende Stunde ist im inneren Ring dunkel. */
+.ht-rad-stunde.ht-jetzt .ht-rad-ring {
+    fill: var(--ffw-dunkel);
+}
+
+.ht-rad text {
+    text-anchor: middle;
+    dominant-baseline: central;
+    fill: #33414f;
+    pointer-events: none;
+}
+
+.ht-rad .ht-rad-zahl {
+    font-size: 21px;
+}
+
+.ht-rad .ht-rad-tag {
+    font-size: 19px;
+    font-weight: 600;
+}
+
+.ht-rad .ht-rad-text {
+    font-size: 16px;
+}
+
+@media (hover: hover) {
+    .ht-rad-stunde:hover {
+        fill: #bfc4c9;
+    }
+
+    .ht-rad-stunde[aria-checked="true"]:hover {
+        fill: #5c8727;
+    }
+}
+
+@media (max-width: 30rem) {
+    .ht-plan {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .ht-tage {
+        flex-direction: row;
+    }
+
+    .ht-tage button {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .ht-tage button + button {
+        border-top: 0;
+        border-left: 1px solid #ced4da;
+    }
+
+    .ht-tage .ht-geplant::after {
+        top: auto;
+        right: 50%;
+        bottom: .15rem;
+        margin: 0 -.2rem 0 0;
+    }
+}
