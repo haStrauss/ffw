@@ -29,6 +29,9 @@ builder.Services.AddSingleton<IWarmwasserProfilSpeicher, WarmwasserProfilSpeiche
 builder.Services.AddSingleton<WarmwasserplanDienst>();
 builder.Services.AddHostedService(dienste => dienste.GetRequiredService<WarmwasserplanDienst>());
 
+builder.Services.AddSingleton<HaustechnikAufzeichnung>();
+builder.Services.AddHostedService(dienste => dienste.GetRequiredService<HaustechnikAufzeichnung>());
+
 // Anmeldung per E-Mail und Passwort. Es gibt bewusst keine Registrierung:
 // Benutzer werden nur über Admin:Email / Admin:Password angelegt (siehe DatenbankInitialisierer).
 builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();

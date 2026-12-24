@@ -43,10 +43,10 @@ public sealed class RegisterEinstellung
 {
     public string Name { get; set; } = "";
 
-    /// <summary>Kennung, unter der die Grafik der Haustechnik-Seite den Wert findet (leer: nur in der Liste).</summary>
+    /// <summary>Kennung, unter der Grafik, Steuerung und Aufzeichnung den Wert finden (leer: nur in der Liste).</summary>
     public string? Schluessel { get; set; }
 
-    /// <summary>Wert nur in der Grafik zeigen, nicht in der Liste darunter.</summary>
+    /// <summary>Wert nicht in der Liste zeigen, nur für die Grafik, die Steuerung oder die Aufzeichnung.</summary>
     public bool NurGrafik { get; set; }
 
     public ushort Adresse { get; set; }

@@ -22,6 +22,8 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
 
     public DbSet<WarmwasserProfil> WarmwasserProfile => Set<WarmwasserProfil>();
 
+    public DbSet<HaustechnikMessung> HaustechnikMessungen => Set<HaustechnikMessung>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
@@ -78,5 +80,7 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
              .HasForeignKey(p => p.BenutzerId)
              .OnDelete(DeleteBehavior.Cascade);
         });
+
+        builder.Entity<HaustechnikMessung>(e => e.HasKey(m => m.Zeit));
     }
 }
