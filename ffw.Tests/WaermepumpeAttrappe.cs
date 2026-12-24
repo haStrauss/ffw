@@ -12,7 +12,7 @@ namespace ffw.Tests;
 /// </summary>
 public sealed class WaermepumpeAttrappe : IDisposable
 {
-    public const ushort Warmwasser = 1030;
+    public const ushort Warmwasser = 1012;
     public const ushort Einschalttemperatur = 1033;
     public const ushort Ausschalttemperatur = 1034;
     public const ushort Betriebsart = 1090;
