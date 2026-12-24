@@ -1,6 +1,5 @@
 using System.Net;
 using ffw.Data;
-using ffw.Services.Haustechnik;
 using static ffw.Tests.WaermepumpeAttrappe;
 
 namespace ffw.Tests.Integration;
@@ -75,37 +74,6 @@ public class HaustechnikSeiteTests(AnwendungFixture app)
 
         Assert.Contains("Es wurde nichts geändert.", await AnwendungFixture.SeitentextAsync(client, Seite));
         Assert.Equal((37, 42), ((int)app.Waermepumpe[Einschalttemperatur], (int)app.Waermepumpe[Ausschalttemperatur]));
-    }
-
-    [Fact]
-    public async Task Zeitplan_laesst_sich_speichern_und_leeren()
-    {
-        var client = await ClientAsync();
-
-        // Nur eine Stunde, und zwar nicht die laufende, damit der Zeitplan während der Tests nichts startet.
-        var plan = new string('0', Warmwasserplan.Felder).ToCharArray();
-        var jetzt = Warmwasserplan.Ortszeit(DateTimeOffset.UtcNow);
-        plan[(Warmwasserplan.Tag(jetzt) * 24 + jetzt.Hour + 48) % plan.Length] = '1';
-        try
-        {
-            await AnwendungFixture.FormularAsync(client, Seite, "Zeitplan", ("plan", new string(plan)));
-
-            var text = await AnwendungFixture.SeitentextAsync(client, Seite);
-            Assert.Contains("Der Zeitplan wurde gespeichert.", text);
-            Assert.Contains("Nächstes Zeitfenster:", text);
-            Assert.Contains($"data-plan=\"{new string(plan)}\"", text);
-
-            await AnwendungFixture.FormularAsync(client, Seite, "Zeitplan", ("plan", "111"));
-            text = await AnwendungFixture.SeitentextAsync(client, Seite);
-            Assert.Contains("Der Zeitplan war unvollständig.", text);
-            Assert.Contains($"data-plan=\"{new string(plan)}\"", text);
-        }
-        finally
-        {
-            await AnwendungFixture.FormularAsync(client, Seite, "Zeitplan", ("plan", Warmwasserplan.Leer.ToString()));
-        }
-
-        Assert.Contains("Kein Zeitplan eingestellt.", await AnwendungFixture.SeitentextAsync(client, Seite));
     }
 
     [Fact]

@@ -477,6 +477,11 @@
     fill: #d3d3d3;
 }
 
+.ht-rad-stunde[aria-disabled="true"] {
+    cursor: default;
+    touch-action: auto;
+}
+
 .ht-rad-stunde path {
     stroke: #fff;
     stroke-width: 4;

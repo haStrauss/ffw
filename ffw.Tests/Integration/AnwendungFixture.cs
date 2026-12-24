@@ -5,6 +5,7 @@ using ffw.Data;
 using ffw.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.Mvc.Testing.Handlers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Testcontainers.PostgreSql;
@@ -94,6 +95,16 @@ public sealed class AnwendungFixture : IAsyncLifetime
     /// <summary>Ein Browser ohne automatische Weiterleitungen, damit man die Weiterleitung selbst prüfen kann.</summary>
     public HttpClient NeuerClient()
         => Anwendung.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = true });
+
+    /// <summary>Ein Browser im Heimnetz, der die Haustechnik ohne Anmeldung über den lokalen Port öffnet.</summary>
+    public HttpClient LokalerClient()
+        => new(new CookieContainerHandler
+        {
+            InnerHandler = Anwendung.Server.CreateHandler(context => context.Connection.LocalPort = 8090)
+        })
+        {
+            BaseAddress = new Uri("http://192.168.178.20:8090")
+        };
 
     /// <summary>Meldet über das echte Formular an (inklusive Antiforgery-Token) und gibt die Antwort des POST zurück.</summary>
     public async Task<HttpResponseMessage> AnmeldenAsync(HttpClient client, string email, string passwort, string? rueckkehrUrl = null)

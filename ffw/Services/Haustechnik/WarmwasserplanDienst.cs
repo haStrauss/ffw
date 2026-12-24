@@ -14,7 +14,7 @@ public sealed record Planstand(Warmwasserplan Plan, DateTimeOffset? ZuKaltSeit, 
 /// <see cref="HaustechnikDienst"/>, sie läuft auch über das Ende des Zeitfensters hinaus fertig.
 /// </summary>
 public sealed class WarmwasserplanDienst(
-    HaustechnikDienst haustechnik, IOptions<HaustechnikEinstellungen> optionen, IHostEnvironment umgebung,
+    HaustechnikDienst haustechnik, IWarmwasserProfilSpeicher speicher, IOptions<HaustechnikEinstellungen> optionen,
     ILogger<WarmwasserplanDienst> logger)
     : BackgroundService
 {
@@ -23,8 +23,7 @@ public sealed class WarmwasserplanDienst(
 
     private sealed record Messreihe(DateTimeOffset Beginn, DateTimeOffset Letzte);
 
-    private readonly string _datei = Path.Combine(optionen.Value.Verzeichnis(umgebung), "warmwasser-zeitplan.txt");
-    private readonly Lock _schreiben = new();
+    private readonly SemaphoreSlim _schreiben = new(1, 1);
     private volatile Warmwasserplan _plan = Warmwasserplan.Leer;
     private volatile Messreihe? _zuKalt;
 
@@ -34,26 +33,26 @@ public sealed class WarmwasserplanDienst(
     private DateTimeOffset? PauseBis => haustechnik.ZuletztBeendet + WarmwasserRegeln.PlanPause;
 
     /// <summary>Speichert den Plan dauerhaft. Erst wenn das geklappt hat, gilt er.</summary>
-    public void Speichern(Warmwasserplan plan)
+    public async Task SpeichernAsync(Warmwasserplan plan, CancellationToken ct)
     {
-        lock (_schreiben)
+        await _schreiben.WaitAsync(ct);
+        try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(_datei)!);
-
-            // Erst daneben schreiben, dann austauschen: So bleibt bei einem Absturz der alte Plan ganz.
-            var neu = _datei + ".neu";
-            File.WriteAllLines(neu, plan.ToString().Chunk(Warmwasserplan.Stunden).Select(tag => new string(tag)));
-            File.Move(neu, _datei, overwrite: true);
+            await speicher.HausplanSpeichernAsync(plan, ct);
             _plan = plan;
+        }
+        finally
+        {
+            _schreiben.Release();
         }
 
         logger.LogInformation("Neuer Warmwasser-Zeitplan gespeichert.");
     }
 
-    public override Task StartAsync(CancellationToken ct)
+    public override async Task StartAsync(CancellationToken ct)
     {
-        Laden();
-        return base.StartAsync(ct);
+        _plan = await speicher.HausplanLadenAsync(ct);
+        await base.StartAsync(ct);
     }
 
     protected override async Task ExecuteAsync(CancellationToken ct)
@@ -123,29 +122,5 @@ public sealed class WarmwasserplanDienst(
         }
 
         _zuKalt = null;
-    }
-
-    private void Laden()
-    {
-        try
-        {
-            if (!File.Exists(_datei))
-            {
-                return;
-            }
-
-            if (Warmwasserplan.Lesen(string.Concat(File.ReadAllLines(_datei))) is { } plan)
-            {
-                _plan = plan;
-            }
-            else
-            {
-                logger.LogError("Der gespeicherte Warmwasser-Zeitplan ist beschädigt und wird nicht verwendet.");
-            }
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            logger.LogError(ex, "Der Warmwasser-Zeitplan konnte nicht gelesen werden.");
-        }
     }
 }

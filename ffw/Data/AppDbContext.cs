@@ -20,6 +20,8 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
 
     public DbSet<LoeschspielErgebnis> LoeschspielErgebnisse => Set<LoeschspielErgebnis>();
 
+    public DbSet<WarmwasserProfil> WarmwasserProfile => Set<WarmwasserProfil>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
@@ -60,6 +62,21 @@ public class AppDbContext : IdentityDbContext<IdentityUser>
             e.Property(x => x.Name).IsRequired().HasMaxLength(20);
             e.HasIndex(x => x.SpielId).IsUnique();
             e.HasIndex(x => x.Punkte);
+        });
+
+        builder.Entity<WarmwasserProfil>(e =>
+        {
+            e.Property(p => p.Name).IsRequired().HasMaxLength(30);
+            e.Property(p => p.Farbe).IsRequired().HasMaxLength(20);
+            e.Property(p => p.Plan).IsRequired().HasMaxLength(168);
+            e.HasIndex(p => p.Farbe).IsUnique();
+
+            // Ein Profil pro Benutzer, und auch das Haus (ohne Benutzer) gibt es nur einmal.
+            e.HasIndex(p => p.BenutzerId).IsUnique().AreNullsDistinct(false);
+            e.HasOne<IdentityUser>()
+             .WithMany()
+             .HasForeignKey(p => p.BenutzerId)
+             .OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

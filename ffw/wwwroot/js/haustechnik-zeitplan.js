@@ -8,10 +8,15 @@
     const tage = [...popup.querySelectorAll('[data-tag]')];
     const titel = document.getElementById('ht-rad-tag');
     const text = document.getElementById('ht-rad-text');
+    const nurAnsehen = popup.dataset.nurAnsehen === 'true';
     let plan = [];
     let tag = 0;
     let jetzt = 0;
     let malen = null; // Beim Ziehen: Wert, den die überstrichenen Stunden bekommen.
+
+    if (nurAnsehen) {
+        felder.forEach(feld => feld.setAttribute('aria-disabled', 'true'));
+    }
 
     const heute = () => plan.slice(tag * STUNDEN, (tag + 1) * STUNDEN);
 
@@ -62,7 +67,7 @@
         anzeigen();
     }));
 
-    document.getElementById('ht-plan-alle').addEventListener('click', () => {
+    document.getElementById('ht-plan-alle')?.addEventListener('click', () => {
         plan = tage.flatMap(heute);
         anzeigen();
     });
@@ -70,7 +75,7 @@
     // ---- Maus und Finger ----
     rad.addEventListener('pointerdown', ereignis => {
         const stunde = stundeVon(ereignis.target);
-        if (stunde === undefined || ereignis.button !== 0) {
+        if (nurAnsehen || stunde === undefined || ereignis.button !== 0) {
             return;
         }
         ereignis.preventDefault();
@@ -109,7 +114,9 @@
             anzeigen(neu);
         } else if (ereignis.key === ' ' || ereignis.key === 'Enter') {
             ereignis.preventDefault();
-            setzen(stunde, !heute()[stunde]);
+            if (!nurAnsehen) {
+                setzen(stunde, !heute()[stunde]);
+            }
         }
     });
 

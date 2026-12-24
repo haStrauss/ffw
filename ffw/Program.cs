@@ -25,6 +25,7 @@ builder.Services.AddSingleton<HaustechnikDienst>();
 builder.Services.AddHostedService(dienste => dienste.GetRequiredService<HaustechnikDienst>());
 
 // Nach dem HaustechnikDienst eintragen: Beim Beenden stoppt dann zuerst der Zeitplan und kann keine Ladung mehr starten.
+builder.Services.AddSingleton<IWarmwasserProfilSpeicher, WarmwasserProfilSpeicher>();
 builder.Services.AddSingleton<WarmwasserplanDienst>();
 builder.Services.AddHostedService(dienste => dienste.GetRequiredService<WarmwasserplanDienst>());
 

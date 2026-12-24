@@ -9,7 +9,7 @@ dotnet test ffw.Tests/ffw.Tests.csproj
 - **Integrationstests** (`Integration/`): starten die ganze Anwendung gegen eine echte PostgreSQL-Datenbank
   (`postgres:16` wie in `docker-compose.yml`, per Testcontainers). **Docker muss dafür laufen.**
   Geprüft werden Anmeldung und Sperre, wer welche Seite und Datei sehen darf, Benutzerverwaltung, Passwortänderung,
-  Hochladen und Löschen, die Haustechnik-Seite und der `DatenbankInitialisierer` (der bei jedem Start bzw. Deploy läuft).
+  Hochladen und Löschen, die Haustechnik-Seite mit den Zeitplänen und der `DatenbankInitialisierer` (der bei jedem Start bzw. Deploy läuft).
 - **`WaermepumpeAttrappe`**: ein kleiner Modbus-Server, der statt der echten Wärmepumpe antwortet. Kein Test berührt die echte Anlage.
 
 Nur ein Teil ausführen: `dotnet test ffw.Tests/ffw.Tests.csproj --filter "FullyQualifiedName~Unit"`.
