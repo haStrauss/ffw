@@ -631,3 +631,172 @@
         margin: 0 -.2rem 0 0;
     }
 }
+
+/* Tabs Übersicht und Verlauf */
+.ht-tabs {
+    display: flex;
+    gap: .25rem;
+    margin-bottom: 1.5rem;
+    border-bottom: 1px solid #ced4da;
+}
+
+.ht-tabs a {
+    margin-bottom: -1px;
+    padding: .55rem 1.1rem;
+    color: #33414f;
+    text-decoration: none;
+    border-bottom: 3px solid transparent;
+}
+
+.ht-tabs a:hover {
+    border-color: #b4bac1;
+}
+
+.ht-tabs a[aria-current] {
+    font-weight: 600;
+    color: var(--ffw-dunkel);
+    border-color: var(--ffw-rot);
+}
+
+/* Verlauf: Auswahl des Tages und Summen */
+.ht-tagwahl {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+    margin-bottom: 1.25rem;
+}
+
+.ht-tagwahl input {
+    width: auto;
+}
+
+.ht-tag-titel {
+    margin-bottom: 1rem;
+    font-size: 1.35rem;
+}
+
+.ht-summen {
+    margin: 0;
+    padding: .75rem 1rem;
+}
+
+.ht-summen div {
+    display: flex;
+    justify-content: space-between;
+    gap: 1.25rem;
+    padding: .2rem 0;
+}
+
+.ht-summen dt {
+    font-weight: 400;
+    color: #5c636a;
+}
+
+.ht-summen dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.ht-summen .ht-summe {
+    align-items: baseline;
+    margin-bottom: .35rem;
+    padding-bottom: .5rem;
+    border-bottom: 1px solid #dee2e6;
+}
+
+.ht-summen .ht-summe dd {
+    font-size: 1.5rem;
+    font-weight: 600;
+}
+
+.ht-summen .ht-abgesetzt {
+    margin-top: .35rem;
+    padding-top: .5rem;
+    border-top: 1px solid #dee2e6;
+}
+
+/* Verlauf: Diagramme. overflow: clip statt hidden, sonst bliebe die Anzeige der Werte beim Scrollen nicht oben stehen. */
+.ht-diagramme {
+    overflow: clip;
+}
+
+.ht-ablesen {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
+    gap: .25rem .75rem;
+    padding: .6rem 1rem;
+    background: #f6f7f9;
+    border-bottom: 1px solid #dee2e6;
+}
+
+.ht-ablesen strong {
+    display: block;
+    font-weight: 600;
+    line-height: 1.25;
+}
+
+.ht-ablesen .ht-ablesen-zeit {
+    grid-column: 1 / -1;
+    line-height: 1.5rem;
+}
+
+.ht-zeitachse {
+    margin: 0 1rem 1rem;
+    cursor: crosshair;
+    /* Senkrecht scrollen bleibt möglich, waagrecht wandert der Zeitpunkt mit. */
+    touch-action: pan-y;
+}
+
+.ht-zeitachse svg {
+    display: block;
+}
+
+.ht-diagramm-kopf {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: .1rem 1rem;
+    padding: 1rem 0 .4rem;
+}
+
+.ht-diagramm-kopf h3 {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.ht-diagramm-legende {
+    font-size: .9rem;
+    color: #5c636a;
+}
+
+.ht-diagramm-legende::before {
+    content: "";
+    display: inline-block;
+    width: .8rem;
+    height: .8rem;
+    margin-right: .35rem;
+    vertical-align: -.05rem;
+    background: var(--farbe);
+    border-radius: .2rem;
+}
+
+.ht-gitter { stroke: #e9ecef; }
+.ht-null { stroke: #adb5bd; stroke-width: 2; }
+.ht-marke { stroke: #33414f; }
+.ht-marke[hidden] { display: none; }
+
+.ht-achse,
+.ht-zeile {
+    font-size: 12px;
+    fill: #5c636a;
+}
+
+.ht-zeile {
+    font-size: 13px;
+    fill: #33414f;
+}

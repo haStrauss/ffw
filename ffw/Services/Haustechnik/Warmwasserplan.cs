@@ -26,6 +26,9 @@ public sealed class Warmwasserplan
 
     public static DateTime Ortszeit(DateTimeOffset zeit) => TimeZoneInfo.ConvertTime(zeit, Zeitzone).DateTime;
 
+    /// <summary>0 Uhr deutscher Zeit an diesem Tag, in UTC.</summary>
+    public static DateTimeOffset Tagesbeginn(DateOnly tag) => new(TimeZoneInfo.ConvertTimeToUtc(tag.ToDateTime(TimeOnly.MinValue), Zeitzone));
+
     /// <summary>Wochentag von 0 (Montag) bis 6 (Sonntag).</summary>
     public static int Tag(DateTime ortszeit) => ((int)ortszeit.DayOfWeek + 6) % Tage;
 
