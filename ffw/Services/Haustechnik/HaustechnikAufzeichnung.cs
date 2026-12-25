@@ -3,15 +3,15 @@ using ffw.Data;
 namespace ffw.Services.Haustechnik;
 
 /// <summary>
-/// Zeichnet jede Minute die Werte von Wärmepumpe und PV-Anlage in der Datenbank auf (Tabelle HaustechnikMessungen), damit
+/// Zeichnet alle 15 Sekunden die Werte von Wärmepumpe und PV-Anlage in der Datenbank auf (Tabelle HaustechnikMessungen), damit
 /// sie sich später auswerten lassen. Liest nur und ändert nichts an den Geräten.
 /// </summary>
 public sealed class HaustechnikAufzeichnung(
     HaustechnikDienst haustechnik, IServiceScopeFactory scopes, ILogger<HaustechnikAufzeichnung> logger)
     : BackgroundService
 {
-    // Kurz genug, um auch ein Abtauen von wenigen Minuten zu erfassen.
-    private static readonly TimeSpan Abstand = TimeSpan.FromMinutes(1);
+    /// <summary>So oft wird gemessen. Noch kürzer belastet Wärmepumpe und Wechselrichter unnötig.</summary>
+    public static readonly TimeSpan Abstand = TimeSpan.FromSeconds(15);
 
     // Der Wechselrichter meldet einen fehlenden 32-Bit-Wert als 0x7FFFFFFF. Echte Werte kommen nie auch nur in die Nähe.
     private const double Unplausibel = 1e8;

@@ -35,7 +35,6 @@ public sealed class Tagesverlauf
 {
     // Eine Messung gilt bis zur nächsten. Kommt so lange keine, war die Aufzeichnung unterbrochen.
     private static readonly TimeSpan MaxLuecke = TimeSpan.FromMinutes(3);
-    private static readonly TimeSpan Abstand = TimeSpan.FromMinutes(1);
 
     // Die Kurven zeigen Mittelwerte über so viele Minuten, sonst wären sie auf dem Handy nicht lesbar.
     private const int Schritt = 5;
@@ -54,7 +53,7 @@ public sealed class Tagesverlauf
         {
             var naechste = i + 1 < messungen.Count ? messungen[i + 1].Zeit : _ende;
             var dauer = naechste - m.Zeit;
-            return (m, dauer <= MaxLuecke ? dauer : Abstand);
+            return (m, dauer <= MaxLuecke ? dauer : HaustechnikAufzeichnung.Abstand);
         }).ToList();
 
         var vergangen = (jetzt < _ende ? jetzt : _ende) - _beginn;
