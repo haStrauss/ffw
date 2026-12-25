@@ -10,14 +10,17 @@ public class TagesverlaufTests
     private static readonly DateTimeOffset Beginn = Tagesverlauf.Grenzen(Tag).Beginn;
     private static readonly DateTimeOffset Danach = Beginn.AddDays(2);
 
-    /// <summary>Eine Messung pro Minute, von und bis in Stunden ab Mitternacht.</summary>
-    private static IEnumerable<HaustechnikMessung> Messungen(double von, double bis, Action<HaustechnikMessung, int> werte)
-        => Enumerable.Range((int)Math.Round(von * 60), (int)Math.Round((bis - von) * 60)).Select(minute =>
+    /// <summary>Messungen im Takt der Aufzeichnung, von und bis in Stunden ab Mitternacht.</summary>
+    private static IEnumerable<HaustechnikMessung> Messungen(double von, double bis, Action<HaustechnikMessung, double> werte)
+    {
+        var proStunde = TimeSpan.FromHours(1) / HaustechnikAufzeichnung.Abstand;
+        return Enumerable.Range((int)Math.Round(von * proStunde), (int)Math.Round((bis - von) * proStunde)).Select(i =>
         {
-            var messung = new HaustechnikMessung { Zeit = Beginn.AddMinutes(minute) };
-            werte(messung, minute);
+            var messung = new HaustechnikMessung { Zeit = Beginn + i * HaustechnikAufzeichnung.Abstand };
+            werte(messung, i / proStunde);
             return messung;
         });
+    }
 
     private static IEnumerable<HaustechnikMessung> Betrieb(double von, double bis, int art)
         => Messungen(von, bis, (m, _) => m.Betriebsart = art);
@@ -51,15 +54,15 @@ public class TagesverlaufTests
     [Fact]
     public void Energie_kommt_aus_den_Zaehlern_auch_ueber_eine_Luecke()
     {
-        static void Werte(HaustechnikMessung m, int minute)
+        static void Werte(HaustechnikMessung m, double stunde)
         {
             m.PvLeistung = 0;
-            m.ZaehlerPv = 1000 + minute / 60.0;
+            m.ZaehlerPv = 1000 + stunde;
         }
 
         var verlauf = new Tagesverlauf(Tag, [.. Messungen(0, 1, Werte), .. Messungen(20, 21, Werte)], Danach);
 
-        Assert.Equal(20.98, verlauf.Summen.PvErzeugung!.Value, 2);
+        Assert.Equal(21, verlauf.Summen.PvErzeugung!.Value, 1);
     }
 
     [Fact]

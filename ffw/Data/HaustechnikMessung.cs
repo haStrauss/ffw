@@ -1,7 +1,7 @@
 namespace ffw.Data;
 
 /// <summary>
-/// Eine aufgezeichnete Messung von Wärmepumpe und PV-Anlage, etwa eine pro Minute (siehe
+/// Eine aufgezeichnete Messung von Wärmepumpe und PV-Anlage, etwa vier pro Minute (siehe
 /// <see cref="ffw.Services.Haustechnik.HaustechnikAufzeichnung"/>). Werte, die ein Gerät nicht geliefert hat, sind null.
 /// Laufzeiten ergeben sich aus Betriebsart und Verdichter, der Tagesverlauf aus den Leistungen und die Energiemenge
 /// eines Tages aus dem Unterschied der Zählerstände. So fehlt auch nach einem Ausfall der Aufzeichnung nichts in der Summe.
