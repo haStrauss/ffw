@@ -1,5 +1,6 @@
 // Zeichnet den Tagesverlauf der Haustechnik: oben die Betriebsarten der Wärmepumpe, darunter die Leistungen, alle auf
 // derselben Zeitachse. Zeigen, Tippen oder die Pfeiltasten wählen einen Zeitpunkt, dessen Werte über den Diagrammen stehen.
+// Der laufende Tag aktualisiert sich alle 30 Sekunden.
 (() => {
     // Ein neues Datum gleich anzeigen. Beim Eintippen auf der Tastatur ist es zwischendurch unvollständig oder ungültig.
     const tagwahl = document.getElementById('ht-tagwahl');
@@ -9,22 +10,80 @@
         }
     });
 
+    // ---- Laufenden Tag aktualisieren ----
+    const INTERVALL = 30_000;
+    const stand = document.getElementById('ht-stand'); // nur am laufenden Tag
+    let zeitgeber;
+    let laeuft = false;
+
+    function standZeigen() {
+        stand.classList.remove('ht-fehler');
+        stand.textContent = `Stand ${new Date().toLocaleTimeString('de-DE')}, aktualisiert sich alle 30 Sekunden`;
+    }
+
+    async function aktualisieren() {
+        // Im Hintergrund nicht abfragen, beim Zurückkehren geht es sofort weiter.
+        if (laeuft || document.hidden) {
+            return;
+        }
+
+        laeuft = true;
+        clearTimeout(zeitgeber);
+        try {
+            const antwort = await fetch(location.href, { cache: 'no-store', signal: AbortSignal.timeout(20_000) });
+            if (!antwort.ok) {
+                throw new Error(`HTTP ${antwort.status}`);
+            }
+
+            const neu = new DOMParser().parseFromString(await antwort.text(), 'text/html');
+            const neuerBereich = neu.getElementById('ht-verlauf');
+            // Anmeldung abgelaufen, neuer Tag oder die ersten Werte des Tages: die ganze Seite neu laden.
+            if (antwort.redirected || !neu.getElementById('ht-stand') || !neuerBereich !== !bereich
+                || neu.querySelector('#ht-tagwahl [name="tag"]').getAttribute('value') !== tagwahl.elements.tag.getAttribute('value')) {
+                location.reload();
+                return;
+            }
+
+            if (bereich) {
+                document.getElementById('ht-tagessummen').replaceChildren(...neu.getElementById('ht-tagessummen').childNodes);
+                daten = JSON.parse(neuerBereich.dataset.verlauf);
+                zeichnen();
+            }
+            standZeigen();
+        } catch {
+            stand.classList.add('ht-fehler');
+            stand.textContent = 'Aktualisierung fehlgeschlagen, die angezeigten Werte sind veraltet. Neuer Versuch in 30 Sekunden.';
+        } finally {
+            laeuft = false;
+            zeitgeber = setTimeout(aktualisieren, INTERVALL);
+        }
+    }
+
+    if (stand) {
+        standZeigen();
+        zeitgeber = setTimeout(aktualisieren, INTERVALL);
+        document.addEventListener('visibilitychange', aktualisieren);
+    }
+
+    // ---- Diagramme ----
     const bereich = document.getElementById('ht-verlauf');
     if (!bereich) {
         return;
     }
 
-    const daten = JSON.parse(bereich.dataset.verlauf);
+    let daten = JSON.parse(bereich.dataset.verlauf);
     const BETRIEB = [
         { art: 1, name: 'Wärmespeicher', farbe: '#c61b21' },
         { art: 4, name: 'Warmwasser', farbe: '#2b7fc4' },
         { art: 8, name: 'Abtauen', farbe: '#00a37f' },
         { art: 2, name: 'Kühlen', farbe: '#6a4ce2' }
-    ].filter(b => b.art !== 2 || daten.betrieb.some(([, , art]) => art === 2));
+    ];
+    // Gekühlt wird selten, die Zeile gibt es nur bei Bedarf.
+    const zeilen = () => BETRIEB.filter(b => b.art !== 2 || daten.betrieb.some(([, , art]) => art === 2));
 
     const positiv = werte => werte.map(w => w === null ? null : Math.max(0, w));
     const negativ = werte => werte.map(w => w === null ? null : Math.min(0, w));
-    const DIAGRAMME = [
+    const diagramme = () => [
         { titel: 'PV-Erzeugung', reihen: [{ werte: daten.pv, farbe: '#e5a800' }] },
         {
             titel: 'Netz', reihen: [
@@ -112,10 +171,10 @@
 
     function betriebZeichnen() {
         const zeile = 26;
-        const unten = BETRIEB.length * (zeile + 16);
+        const unten = zeilen().length * (zeile + 16);
         const bild = block('Wärmepumpe', [], unten + 22);
         stunden(bild, 0, unten);
-        BETRIEB.forEach(({ art, name, farbe }, i) => {
+        zeilen().forEach(({ art, name, farbe }, i) => {
             const y = i * (zeile + 16);
             bild.append(svg('text', { class: 'ht-zeile', x: RAND.links, y: y + 12 }, name));
             for (const [von, bis, betriebsart] of daten.betrieb) {
@@ -245,7 +304,7 @@
         marken = [];
         flaeche.replaceChildren();
         betriebZeichnen();
-        DIAGRAMME.forEach(leistungZeichnen);
+        diagramme().forEach(leistungZeichnen);
         ablesen();
     }
 

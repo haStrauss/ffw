@@ -35,6 +35,7 @@ public class HaustechnikVerlaufTests(AnwendungFixture app)
         Assert.Contains("<dt>Verbrauch gesamt</dt><dd>12,0 kWh</dd>", text);
         Assert.Contains("[600,695,4]", text);
         Assert.DoesNotContain("Aufzeichnung.", text);
+        Assert.DoesNotContain("id=\"ht-stand\"", text);
     }
 
     [Theory]
@@ -45,7 +46,11 @@ public class HaustechnikVerlaufTests(AnwendungFixture app)
     {
         using var client = app.LokalerClient();
 
-        Assert.Contains("(bis jetzt)", await AnwendungFixture.SeitentextAsync(client, Seite + abfrage));
+        var text = await AnwendungFixture.SeitentextAsync(client, Seite + abfrage);
+
+        // Mit diesem Feld aktualisiert sich die Seite, vergangene Tage ändern sich nicht mehr.
+        Assert.Contains("(bis jetzt)", text);
+        Assert.Contains("id=\"ht-stand\"", text);
     }
 
     [Fact]
