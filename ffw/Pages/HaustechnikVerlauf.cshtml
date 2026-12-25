@@ -36,6 +36,11 @@
         <span class="btn btn-outline-secondary disabled" aria-hidden="true">&rarr;</span>
     }
     <noscript><button type="submit" class="btn btn-outline-secondary">Anzeigen</button></noscript>
+    @if (Model.Tag == Model.Heute)
+    {
+        @* Nur der laufende Tag ändert sich noch. haustechnik-verlauf.js aktualisiert ihn, solange es dieses Feld gibt. *@
+        <span id="ht-stand" role="status"></span>
+    }
 </form>
 
 <h2 class="ht-tag-titel">@Model.Tag.ToString("dddd, d. MMMM yyyy", de)@(Model.Tag == Model.Heute ? " (bis jetzt)" : "")</h2>
@@ -46,48 +51,50 @@
 }
 else
 {
-    @if (summen.WaermepumpeFehlt >= merklich && (summen.WaermepumpeFehlt - summen.PvFehlt).Duration() < merklich)
-    {
-        <div class="alert alert-warning">An diesem Tag fehlen @HaustechnikVerlaufModel.Dauer(summen.WaermepumpeFehlt) Aufzeichnung. Die Laufzeiten und der Verbrauch sind deshalb zu niedrig.</div>
-    }
-    else
-    {
-        if (summen.WaermepumpeFehlt >= merklich)
+    <div id="ht-tagessummen">
+        @if (summen.WaermepumpeFehlt >= merklich && (summen.WaermepumpeFehlt - summen.PvFehlt).Duration() < merklich)
         {
-            <div class="alert alert-warning">Von der Wärmepumpe fehlen @HaustechnikVerlaufModel.Dauer(summen.WaermepumpeFehlt) Aufzeichnung. Die Laufzeiten und ihr Stromverbrauch sind deshalb zu niedrig.</div>
+            <div class="alert alert-warning">An diesem Tag fehlen @HaustechnikVerlaufModel.Dauer(summen.WaermepumpeFehlt) Aufzeichnung. Die Laufzeiten und der Verbrauch sind deshalb zu niedrig.</div>
         }
-        if (summen.PvFehlt >= merklich)
+        else
         {
-            <div class="alert alert-warning">Von der PV-Anlage fehlen @HaustechnikVerlaufModel.Dauer(summen.PvFehlt) Aufzeichnung. Die Strommengen können deshalb zu niedrig sein.</div>
+            if (summen.WaermepumpeFehlt >= merklich)
+            {
+                <div class="alert alert-warning">Von der Wärmepumpe fehlen @HaustechnikVerlaufModel.Dauer(summen.WaermepumpeFehlt) Aufzeichnung. Die Laufzeiten und ihr Stromverbrauch sind deshalb zu niedrig.</div>
+            }
+            if (summen.PvFehlt >= merklich)
+            {
+                <div class="alert alert-warning">Von der PV-Anlage fehlen @HaustechnikVerlaufModel.Dauer(summen.PvFehlt) Aufzeichnung. Die Strommengen können deshalb zu niedrig sein.</div>
+            }
         }
-    }
 
-    <div class="ht-raster">
-        <section class="ht-kachel">
-            <h2>Laufzeit der Wärmepumpe</h2>
-            <dl class="ht-summen">
-                <div class="ht-summe"><dt>Gesamt</dt><dd>@HaustechnikVerlaufModel.Dauer(summen.Laufzeit)</dd></div>
-                <div><dt>Wärmespeicher</dt><dd>@HaustechnikVerlaufModel.Dauer(summen.Waermespeicher)</dd></div>
-                <div><dt>Warmwasser</dt><dd>@HaustechnikVerlaufModel.Dauer(summen.Warmwasser)</dd></div>
-                <div><dt>Abtauen</dt><dd>@HaustechnikVerlaufModel.Dauer(summen.Abtauen)</dd></div>
-                @if (summen.Kuehlen > TimeSpan.Zero)
-                {
-                    <div><dt>Kühlen</dt><dd>@HaustechnikVerlaufModel.Dauer(summen.Kuehlen)</dd></div>
-                }
-            </dl>
-        </section>
-        <section class="ht-kachel">
-            <h2>Strom</h2>
-            <dl class="ht-summen">
-                <div class="ht-summe"><dt>PV-Erzeugung</dt><dd>@HaustechnikVerlaufModel.Kilowattstunden(summen.PvErzeugung)</dd></div>
-                <div><dt>Aus dem Netz bezogen</dt><dd>@HaustechnikVerlaufModel.Kilowattstunden(summen.Netzbezug)</dd></div>
-                <div><dt>Ins Netz eingespeist</dt><dd>@HaustechnikVerlaufModel.Kilowattstunden(summen.Einspeisung)</dd></div>
-                <div><dt>In die Batterie geladen</dt><dd>@HaustechnikVerlaufModel.Kilowattstunden(summen.BatterieGeladen)</dd></div>
-                <div><dt>Aus der Batterie entnommen</dt><dd>@HaustechnikVerlaufModel.Kilowattstunden(summen.BatterieEntladen)</dd></div>
-                <div class="ht-abgesetzt"><dt>Verbrauch gesamt</dt><dd>@HaustechnikVerlaufModel.Kilowattstunden(summen.Verbrauch)</dd></div>
-                <div><dt>davon Wärmepumpe</dt><dd>@HaustechnikVerlaufModel.Kilowattstunden(summen.VerbrauchWaermepumpe)</dd></div>
-            </dl>
-        </section>
+        <div class="ht-raster">
+            <section class="ht-kachel">
+                <h2>Laufzeit der Wärmepumpe</h2>
+                <dl class="ht-summen">
+                    <div class="ht-summe"><dt>Gesamt</dt><dd>@HaustechnikVerlaufModel.Dauer(summen.Laufzeit)</dd></div>
+                    <div><dt>Wärmespeicher</dt><dd>@HaustechnikVerlaufModel.Dauer(summen.Waermespeicher)</dd></div>
+                    <div><dt>Warmwasser</dt><dd>@HaustechnikVerlaufModel.Dauer(summen.Warmwasser)</dd></div>
+                    <div><dt>Abtauen</dt><dd>@HaustechnikVerlaufModel.Dauer(summen.Abtauen)</dd></div>
+                    @if (summen.Kuehlen > TimeSpan.Zero)
+                    {
+                        <div><dt>Kühlen</dt><dd>@HaustechnikVerlaufModel.Dauer(summen.Kuehlen)</dd></div>
+                    }
+                </dl>
+            </section>
+            <section class="ht-kachel">
+                <h2>Strom</h2>
+                <dl class="ht-summen">
+                    <div class="ht-summe"><dt>PV-Erzeugung</dt><dd>@HaustechnikVerlaufModel.Kilowattstunden(summen.PvErzeugung)</dd></div>
+                    <div><dt>Aus dem Netz bezogen</dt><dd>@HaustechnikVerlaufModel.Kilowattstunden(summen.Netzbezug)</dd></div>
+                    <div><dt>Ins Netz eingespeist</dt><dd>@HaustechnikVerlaufModel.Kilowattstunden(summen.Einspeisung)</dd></div>
+                    <div><dt>In die Batterie geladen</dt><dd>@HaustechnikVerlaufModel.Kilowattstunden(summen.BatterieGeladen)</dd></div>
+                    <div><dt>Aus der Batterie entnommen</dt><dd>@HaustechnikVerlaufModel.Kilowattstunden(summen.BatterieEntladen)</dd></div>
+                    <div class="ht-abgesetzt"><dt>Verbrauch gesamt</dt><dd>@HaustechnikVerlaufModel.Kilowattstunden(summen.Verbrauch)</dd></div>
+                    <div><dt>davon Wärmepumpe</dt><dd>@HaustechnikVerlaufModel.Kilowattstunden(summen.VerbrauchWaermepumpe)</dd></div>
+                </dl>
+            </section>
+        </div>
     </div>
 
     <section class="ht-kachel ht-diagramme">
