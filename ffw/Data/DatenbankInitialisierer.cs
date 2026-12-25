@@ -36,6 +36,7 @@ public static class DatenbankInitialisierer
         await TabellenFuerDokumenteAnlegenAsync(db);
         await TabelleFuerLoeschspielAnlegenAsync(db);
         await TabelleFuerWarmwasserAnlegenAsync(db);
+        await TabelleFuerMessungenAnlegenAsync(db);
 
         // Oberpunkte ohne Fotos bzw. Dokumente sollen nicht bestehen bleiben (auch nicht aus der Zeit vor dieser Regel).
         var leereFotoOberpunkte = await db.Kategorien.Where(k => !k.Fotos.Any()).ExecuteDeleteAsync();
@@ -220,6 +221,37 @@ public static class DatenbankInitialisierer
             );
             CREATE UNIQUE INDEX IF NOT EXISTS "IX_WarmwasserProfile_BenutzerId" ON "WarmwasserProfile" ("BenutzerId") NULLS NOT DISTINCT;
             CREATE UNIQUE INDEX IF NOT EXISTS "IX_WarmwasserProfile_Farbe" ON "WarmwasserProfile" ("Farbe");
+            """);
+    }
+
+    /// <summary>
+    /// Legt die Tabelle für die aufgezeichneten Haustechnik-Werte an, falls sie fehlt (bestehende Datenbank aus der Zeit davor).
+    /// Namen und Spalten entsprechen dem, was EnsureCreated für dasselbe Modell erzeugen würde.
+    /// </summary>
+    private static async Task TabelleFuerMessungenAnlegenAsync(AppDbContext db)
+    {
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE TABLE IF NOT EXISTS "HaustechnikMessungen" (
+                "Zeit" timestamp with time zone NOT NULL,
+                "Betriebsart" integer,
+                "Verdichter" integer,
+                "WaermepumpeLeistung" double precision,
+                "Waermeleistung" double precision,
+                "Aussentemperatur" double precision,
+                "Speichertemperatur" double precision,
+                "Warmwassertemperatur" double precision,
+                "PvLeistung" double precision,
+                "NetzLeistung" double precision,
+                "BatterieLeistung" double precision,
+                "BatterieStand" double precision,
+                "Verbrauch" double precision,
+                "ZaehlerPv" double precision,
+                "ZaehlerBezug" double precision,
+                "ZaehlerEinspeisung" double precision,
+                "ZaehlerBatterieGeladen" double precision,
+                "ZaehlerBatterieEntladen" double precision,
+                CONSTRAINT "PK_HaustechnikMessungen" PRIMARY KEY ("Zeit")
+            );
             """);
     }
 

@@ -21,8 +21,10 @@ public sealed class HaustechnikDienst(
     private static readonly TimeSpan Zeitlimit = TimeSpan.FromSeconds(5);
     private readonly HaustechnikEinstellungen _e = optionen.Value;
 
-    // Die Geräte vertragen nur wenige gleichzeitige Verbindungen.
+    // Die Geräte vertragen nur wenige gleichzeitige Verbindungen. Jedes hat seine eigene Sperre, damit ein nicht erreichbarer
+    // Wechselrichter die Steuerung der Wärmepumpe nicht aufhält.
     private readonly SemaphoreSlim _sperre = new(1, 1);
+    private readonly SemaphoreSlim _sperrePv = new(1, 1);
     private readonly SemaphoreSlim _schalten = new(1, 1);
     private CancellationTokenSource? _ueberwachung;
 
@@ -544,11 +546,12 @@ public sealed class HaustechnikDienst(
         }
 
         var werte = new List<Messwert>();
+        var sperre = geraet == _e.Pv ? _sperrePv : _sperre;
         using var zeit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         zeit.CancelAfter(Zeitlimit);
         try
         {
-            await _sperre.WaitAsync(zeit.Token);
+            await sperre.WaitAsync(zeit.Token);
             try
             {
                 using var client = await ModbusTcpClient.VerbindenAsync(geraet.Host, geraet.Port, geraet.UnitId, zeit.Token);
@@ -568,7 +571,7 @@ public sealed class HaustechnikDienst(
             }
             finally
             {
-                _sperre.Release();
+                sperre.Release();
             }
 
             return new(werte, null);
