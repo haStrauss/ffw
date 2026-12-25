@@ -54,8 +54,10 @@ public sealed class FotoSpeicher
             puffer.Position = 0;
             image = await Image.LoadAsync(NurErstesBild, puffer, ct);
         }
-        catch (Exception ex) when (ex is UnknownImageFormatException or InvalidImageContentException or NotSupportedException)
+        catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
         {
+            // Beschädigte Bilder scheitern beim Dekodieren auf viele Arten, auch mit Fehlern aus dem Inneren von ImageSharp.
+            // Die Datei liegt schon im Speicher, hier kann also nur ihr Inhalt schuld sein.
             return null;
         }
 
@@ -70,6 +72,9 @@ public sealed class FotoSpeicher
             {
                 // Das Bild wird nacheinander verkleinert: erst Großansicht, dann (aus dieser) die Vorschau.
                 VerkleinernAufMaxKante(image, MaxKanteGross);
+
+                // JPEG kennt keine Transparenz, durchsichtige Stellen würden sonst schwarz.
+                image.Mutate(x => x.BackgroundColor(Color.White));
                 await image.SaveAsJpegAsync(PfadGross(id), new JpegEncoder { Quality = 85 }, ct);
 
                 VerkleinernAufMaxKante(image, MaxKanteVorschau);

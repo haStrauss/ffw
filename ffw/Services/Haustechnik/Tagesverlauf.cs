@@ -42,12 +42,18 @@ public sealed class Tagesverlauf
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private readonly DateTimeOffset _beginn, _ende;
+    private readonly HaustechnikMessung? _davor, _danach;
     private readonly List<(HaustechnikMessung Messung, TimeSpan Dauer)> _messungen;
 
     /// <param name="messungen">Alle Messungen des Tages, die älteste zuerst.</param>
     /// <param name="jetzt">Am laufenden Tag fehlt nur, was bis jetzt nicht aufgezeichnet wurde.</param>
-    public Tagesverlauf(DateOnly tag, IReadOnlyList<HaustechnikMessung> messungen, DateTimeOffset jetzt)
+    /// <param name="davor">Letzte Messung mit Zählerständen vor diesem Tag, falls es eine gibt.</param>
+    /// <param name="danach">Erste Messung mit Zählerständen nach diesem Tag, falls es eine gibt.</param>
+    public Tagesverlauf(
+        DateOnly tag, IReadOnlyList<HaustechnikMessung> messungen, DateTimeOffset jetzt,
+        HaustechnikMessung? davor = null, HaustechnikMessung? danach = null)
     {
+        (_davor, _danach) = (davor, danach);
         (_beginn, _ende) = Grenzen(tag);
         _messungen = messungen.Select((m, i) =>
         {
@@ -132,11 +138,30 @@ public sealed class Tagesverlauf
     private TimeSpan Fehlend(TimeSpan vergangen, Func<HaustechnikMessung, bool> vorhanden)
         => vergangen - Zeit(vorhanden) is var fehlt && fehlt > TimeSpan.Zero ? fehlt : TimeSpan.Zero;
 
-    /// <summary>Unterschied zwischen dem ersten und letzten Zählerstand. Stimmt auch, wenn dazwischen Messungen fehlen.</summary>
+    /// <summary>
+    /// Unterschied der Zählerstände von Mitternacht bis Mitternacht. Stimmt auch, wenn dazwischen Messungen fehlen. Fehlen sie
+    /// über Mitternacht, verteilt sich der Verbrauch in der Lücke gleichmäßig auf beide Tage.
+    /// </summary>
     private double? Zaehler(Func<HaustechnikMessung, double?> stand)
     {
-        var staende = _messungen.Select(m => stand(m.Messung)).OfType<double>().ToList();
-        return staende.Count == 0 ? null : Math.Max(0, staende[^1] - staende[0]);
+        // Ein Zählerstand von 0 ist ein Aussetzer des Wechselrichters. Als Anfang des Tages ergäbe er den ganzen Zähler als Tageswert.
+        double? Gueltig(HaustechnikMessung? messung) => messung is not null && stand(messung) is > 0 and var wert ? wert : null;
+
+        var gueltige = _messungen.Select(m => m.Messung).Where(m => Gueltig(m) is not null).ToList();
+        if (gueltige.Count == 0)
+        {
+            return null;
+        }
+
+        // Stand um Mitternacht zwischen zwei Messungen. Null, wenn eine fehlt oder der Zähler dazwischen zurückgesetzt wurde.
+        double? StandUm(DateTimeOffset mitternacht, HaustechnikMessung? vorher, HaustechnikMessung? nachher)
+            => Gueltig(vorher) is { } alt && Gueltig(nachher) is { } neu && neu >= alt
+                ? alt + (neu - alt) * ((mitternacht - vorher!.Zeit) / (nachher!.Zeit - vorher.Zeit))
+                : null;
+
+        var anfang = StandUm(_beginn, _davor, gueltige[0]) ?? Gueltig(gueltige[0])!.Value;
+        var ende = StandUm(_ende, gueltige[^1], _danach) ?? Gueltig(gueltige[^1])!.Value;
+        return Math.Max(0, ende - anfang);
     }
 
     /// <summary>Aus der Leistung in W summierte Energie in kWh.</summary>

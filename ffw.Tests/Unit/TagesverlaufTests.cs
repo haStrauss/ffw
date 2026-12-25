@@ -66,6 +66,40 @@ public class TagesverlaufTests
     }
 
     [Fact]
+    public void Ein_Aussetzer_des_Zaehlers_verfaelscht_die_Summe_nicht()
+    {
+        // Der Wechselrichter meldet am Anfang und am Ende des Tages einmal 0.
+        var verlauf = new Tagesverlauf(Tag,
+            [.. Messungen(0, 24, (m, stunde) => m.ZaehlerPv = m.Zeit == Beginn || stunde > 23.99 ? 0 : 12000 + stunde)], Danach);
+
+        Assert.Equal(24, verlauf.Summen.PvErzeugung!.Value, 0);
+    }
+
+    [Fact]
+    public void Strom_aus_einer_Luecke_ueber_Mitternacht_verteilt_sich_auf_beide_Tage()
+    {
+        // Der Zähler läuft gleichmäßig mit 1 kWh pro Stunde, von 21 bis 6 Uhr fehlt die Aufzeichnung.
+        static void Werte(HaustechnikMessung m, double stunde) => m.ZaehlerBezug = 2000 + stunde;
+        List<HaustechnikMessung> erster = [.. Messungen(0, 21, Werte)], zweiter = [.. Messungen(30, 48, Werte)];
+
+        var vorher = new Tagesverlauf(Tag, erster, Danach, danach: zweiter[0]);
+        var nachher = new Tagesverlauf(Tag.AddDays(1), zweiter, Danach, davor: erster[^1]);
+
+        Assert.Equal(24, vorher.Summen.Netzbezug!.Value, 1);
+        Assert.Equal(24, nachher.Summen.Netzbezug!.Value, 1);
+    }
+
+    [Fact]
+    public void Nach_einem_Tausch_des_Zaehlers_zaehlt_nur_der_neue()
+    {
+        // Getauscht wurde in der Nacht, der neue Zähler beginnt um 6 Uhr bei 1 kWh.
+        var verlauf = new Tagesverlauf(Tag, [.. Messungen(6, 24, (m, stunde) => m.ZaehlerPv = stunde - 5)], Danach,
+            davor: new() { Zeit = Beginn.AddHours(-6), ZaehlerPv = 9000 });
+
+        Assert.Equal(18, verlauf.Summen.PvErzeugung!.Value, 1);
+    }
+
+    [Fact]
     public void Ohne_Zaehler_wird_die_Leistung_nach_Richtung_summiert()
     {
         var verlauf = new Tagesverlauf(Tag,

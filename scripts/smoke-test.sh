@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Einfacher Test gegen die laufende Seite: Ist sie erreichbar, ist das Zertifikat noch lange genug gültig,
-# und sind Fotos, Dokumente und Benutzerverwaltung weiterhin nur nach der Anmeldung zugänglich?
+# und sind Fotos, Dokumente, Benutzerverwaltung und Haustechnik weiterhin nur nach der Anmeldung zugänglich?
 # Es wird nichts verändert und niemand angemeldet, es gibt nur GET-Anfragen.
 #
 # Aufruf:  bash scripts/smoke-test.sh https://ffw-walting.de
@@ -54,6 +54,8 @@ erwarte_anmeldung "/fotos"
 erwarte_anmeldung "/dokumente"
 erwarte_anmeldung "/benutzer"
 erwarte_anmeldung "/konto"
+erwarte_anmeldung "/haustechnik"
+erwarte_anmeldung "/haustechnik/verlauf"
 erwarte_anmeldung "/fotos/bild/$ZERO"
 erwarte_anmeldung "/fotos/vorschau/$ZERO"
 erwarte_anmeldung "/dokumente/datei/$ZERO"

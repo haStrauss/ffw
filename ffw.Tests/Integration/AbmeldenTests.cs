@@ -13,6 +13,7 @@ public class AbmeldenTests(AnwendungFixture app)
     [InlineData("/benutzer")]
     [InlineData("/konto")]
     [InlineData("/haustechnik")]
+    [InlineData("/haustechnik/verlauf")]
     public async Task Abmelden_funktioniert_auf_jeder_Seite(string pfad)
     {
         var client = await app.AngemeldeterClientAsync(AnwendungFixture.AdminEmail);
