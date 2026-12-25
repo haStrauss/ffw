@@ -14,6 +14,15 @@ public class HaustechnikTests
     }
 
     [Fact]
+    public void Ein_nicht_angeschlossener_Fuehler_ist_nicht_verfuegbar()
+    {
+        var register = new RegisterEinstellung { Typ = "float", Einheit = "°C" };
+
+        // NaN = 0x7FC00000
+        Assert.Equal("nicht verfügbar", HaustechnikDienst.Formatieren(register, [0x0000, 0x7FC0]));
+    }
+
+    [Fact]
     public void Leistung_in_kW_wird_in_Watt_umgerechnet()
     {
         var register = new RegisterEinstellung { Typ = "float", Einheit = "W", Faktor = 1000 };

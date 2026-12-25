@@ -685,6 +685,8 @@
     }
 
     document.addEventListener('keydown', function (e) {
+        // Beim Eintippen des Namens ist es nur ein Buchstabe.
+        if (e.target === $('eintrag-name')) return;
         if ((e.key === 'm' || e.key === 'M') && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
             Ton.entsperren();
             Ton.umschalten();

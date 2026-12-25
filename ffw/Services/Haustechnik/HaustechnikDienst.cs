@@ -18,6 +18,7 @@ public sealed class HaustechnikDienst(
     IOptions<HaustechnikEinstellungen> optionen, IHostEnvironment umgebung, ILogger<HaustechnikDienst> logger)
     : IHostedService
 {
+    private const string NichtVerfuegbar = "nicht verfügbar";
     private static readonly TimeSpan Zeitlimit = TimeSpan.FromSeconds(5);
     private readonly HaustechnikEinstellungen _e = optionen.Value;
 
@@ -566,7 +567,7 @@ public sealed class HaustechnikDienst(
                     catch (ModbusFehler ex)
                     {
                         logger.LogWarning("{Meldung}", ex.Message);
-                        werte.Add(new(register.Name, "nicht verfügbar", null, register));
+                        werte.Add(new(register.Name, NichtVerfuegbar, null, register));
                     }
                 }
             }
@@ -608,7 +609,14 @@ public sealed class HaustechnikDienst(
 
     public static string Formatieren(RegisterEinstellung register, ushort[] roh)
     {
-        var text = Umrechnen(register, roh).ToString("0.##", CultureInfo.GetCultureInfo("de-DE"));
+        var zahl = Umrechnen(register, roh);
+        if (!double.IsFinite(zahl))
+        {
+            // So meldet die Wärmepumpe einen Fühler, der nicht angeschlossen ist.
+            return NichtVerfuegbar;
+        }
+
+        var text = zahl.ToString("0.##", CultureInfo.GetCultureInfo("de-DE"));
         return string.IsNullOrEmpty(register.Einheit) ? text : $"{text} {register.Einheit}";
     }
 }

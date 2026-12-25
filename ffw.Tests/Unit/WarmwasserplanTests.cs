@@ -97,13 +97,17 @@ public sealed class WarmwasserplanDienstTests : WarmwasserladungBasis
     {
         public bool Kaputt { get; set; }
 
+        public volatile bool LadenKaputt;
+
         /// <summary>Zeitpläne anderer Benutzer.</summary>
         public List<Zeitplanprofil> Andere { get; } = [];
 
         private Warmwasserplan Plan { get; set; } = Warmwasserplan.Leer;
 
         public Task<IReadOnlyList<Zeitplanprofil>> LadenAsync(CancellationToken ct)
-            => Task.FromResult<IReadOnlyList<Zeitplanprofil>>([Zeitplanprofil.Haus(Plan), .. Andere]);
+            => LadenKaputt
+                ? throw new InvalidOperationException("Datenbank nicht erreichbar")
+                : Task.FromResult<IReadOnlyList<Zeitplanprofil>>([Zeitplanprofil.Haus(Plan), .. Andere]);
 
         public Task SpeichernAsync(Zeitplanprofil profil, CancellationToken ct)
         {
@@ -136,6 +140,32 @@ public sealed class WarmwasserplanDienstTests : WarmwasserladungBasis
         for (var minute = von; minute <= bis; minute++)
         {
             await _zeitplan.PruefenAsync(ZehnUhr.AddMinutes(minute), default);
+        }
+    }
+
+    [Fact]
+    public async Task Im_Betrieb_wird_regelmaessig_geprueft_auch_wenn_die_Datenbank_ausfaellt()
+    {
+        await _zeitplan.SpeichernAsync(Warmwasserplan.Lesen(new string('1', Warmwasserplan.Felder))!, default);
+        bool ZuKalt() => _zeitplan.Stand(DateTimeOffset.UtcNow).ZuKaltSeit is not null;
+
+        await _zeitplan.StartAsync(default);
+        try
+        {
+            Assert.True(await WartenAufAsync(ZuKalt));
+
+            _speicher.LadenKaputt = true;
+            Pumpe.WarmwasserSetzen(45);
+            Assert.True(await WartenAufAsync(() => !ZuKalt()));
+
+            // Danach werden auch Änderungen an den Zeitplänen wieder übernommen.
+            _speicher.LadenKaputt = false;
+            await _speicher.SpeichernAsync(new("anna", "Anna", "blau", Warmwasserplan.Leer, new(38, 44)), default);
+            Assert.True(await WartenAufAsync(() => _zeitplan.Profil("anna") is not null));
+        }
+        finally
+        {
+            await _zeitplan.StopAsync(default);
         }
     }
 

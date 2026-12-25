@@ -30,6 +30,22 @@ public class HaustechnikAufzeichnungTests(AnwendungFixture app)
         Assert.Null(messung.PvLeistung);
     }
 
+    [Fact]
+    public async Task Die_laufende_Anwendung_zeichnet_von_selbst_auf()
+    {
+        var seit = DateTimeOffset.UtcNow;
+        var ende = seit + 2 * HaustechnikAufzeichnung.Abstand;
+
+        var aufgezeichnet = false;
+        while (!aufgezeichnet && DateTimeOffset.UtcNow < ende)
+        {
+            await Task.Delay(250);
+            aufgezeichnet = await app.DatenbankAsync(db => db.HaustechnikMessungen.AnyAsync(m => m.Zeit > seit));
+        }
+
+        Assert.True(aufgezeichnet);
+    }
+
     /// <summary>Eine Kennung, die in appsettings.json fehlt oder anders heißt, fiele sonst erst bei der Auswertung auf.</summary>
     [Fact]
     public void Fuer_jeden_aufgezeichneten_Wert_ist_ein_Register_konfiguriert()

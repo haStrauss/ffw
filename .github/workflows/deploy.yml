@@ -33,7 +33,11 @@ jobs:
           # Der Six-Labors-Lizenzschlüssel (ImageSharp) kommt aus dem GitHub-Secret und wird nur für diese Shell
           # gesetzt; docker compose reicht ihn als Build-Secret an den Image-Build weiter. Eine Zeile in der
           # .env auf dem Server ist dafür nicht nötig.
+          #
+          # Mit set -e bricht das Skript beim ersten Fehler ab. Sonst würde nach einem gescheiterten git pull der alte
+          # Stand gebaut, und der Lauf wäre trotzdem grün.
           script: |
+            set -e
             cd ~/FFW
             git pull origin main
             export SIXLABORS_LICENSE_KEY='${{ secrets.SIXLABORS_LICENSE_KEY }}'

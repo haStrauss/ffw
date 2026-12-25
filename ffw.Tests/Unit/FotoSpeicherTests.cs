@@ -116,6 +116,54 @@ public class FotoSpeicherTests : IDisposable
         Assert.Empty(_verzeichnis.Dateien());
     }
 
+    /// <summary>Beschädigte Bilder werden abgelehnt oder gespeichert, aber sie brechen nie den ganzen Upload ab.</summary>
+    [Theory]
+    [InlineData("jpg")]
+    [InlineData("webp")]
+    [InlineData("tiff")]
+    public async Task Beschaedigte_Bilder_loesen_keinen_Fehler_aus(string format)
+    {
+        var zufall = new Random(1);
+        using var bild = new Image<Rgb24>(48, 32);
+        for (var i = 0; i < 48 * 32; i++)
+        {
+            bild[i % 48, i / 48] = new Rgb24((byte)zufall.Next(256), (byte)zufall.Next(256), 90);
+        }
+
+        using var original = new MemoryStream();
+        await bild.SaveAsync(original, Configuration.Default.ImageFormatsManager.TryFindFormatByFileExtension(format, out var typ)
+            ? Configuration.Default.ImageFormatsManager.GetEncoder(typ)
+            : throw new InvalidOperationException(format));
+
+        for (var versuch = 0; versuch < 300; versuch++)
+        {
+            var kaputt = original.ToArray();
+            for (var i = 0; i <= versuch % 5; i++)
+            {
+                kaputt[zufall.Next(kaputt.Length)] = (byte)zufall.Next(256);
+            }
+
+            await _speicher.SpeichernAsync(new MemoryStream(kaputt));
+        }
+    }
+
+    [Fact]
+    public async Task Durchsichtige_Stellen_werden_weiss()
+    {
+        using var bild = new Image<Rgba32>(40, 40);
+        var upload = new MemoryStream();
+        bild.SaveAsPng(upload);
+        upload.Position = 0;
+
+        var id = await _speicher.SpeichernAsync(upload);
+
+        foreach (var pfad in new[] { _speicher.PfadGross(id!.Value), _speicher.PfadVorschau(id.Value) })
+        {
+            using var gespeichert = Image.Load<Rgb24>(pfad);
+            Assert.Equal(new Rgb24(255, 255, 255), gespeichert[20, 20]);
+        }
+    }
+
     [Fact]
     public async Task Leerer_Upload_wird_abgelehnt()
     {

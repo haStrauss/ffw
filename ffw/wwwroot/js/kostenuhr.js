@@ -65,7 +65,8 @@
     var eur4 = new Intl.NumberFormat('de-DE', {
         style: 'currency', currency: 'EUR', minimumFractionDigits: 4, maximumFractionDigits: 4
     });
-    var num = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
+    // Für die Eingabefelder ohne Tausenderpunkte, die beim Weitertippen an der falschen Stelle stünden.
+    var num = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2, useGrouping: false });
 
     // ---------- Anzeige ----------
     function pad(n) { return n < 10 ? '0' + n : '' + n; }
@@ -142,7 +143,9 @@
         s = String(s).trim().replace(/\s/g, '');
         if (!s) return NaN;
         // Deutsches Format: "1.234,56" -> "1234.56"; "60,5" -> "60.5"
+        // Ohne Komma sind Punkte vor genau drei Ziffern Tausenderpunkte: "1.000" -> "1000", aber "1.5" -> "1.5"
         if (s.indexOf(',') !== -1) s = s.replace(/\./g, '').replace(',', '.');
+        else if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
         return /^\d*\.?\d+$|^\d+\.$/.test(s) ? parseFloat(s) : NaN;
     }
 
