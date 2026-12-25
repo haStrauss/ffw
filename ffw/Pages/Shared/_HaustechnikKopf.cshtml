@@ -1,0 +1,30 @@
+@using ffw.Services.Haustechnik
+@model string
+@* Kopfbereich und Tabs der Haustechnik-Seiten. Das Modell ist die Adresse der gerade geöffneten Seite. *@
+@{
+    var lokal = LokalerZugang.IstLokal(Context);
+}
+<div class="fotos-kopf">
+    <div>
+        @if (!lokal)
+        {
+            <a class="zurueck" href="~/">&larr; Startseite</a>
+        }
+        <h1>Haustechnik</h1>
+    </div>
+    @if (lokal)
+    {
+        <span class="text-muted small">Zugang im Heimnetz</span>
+    }
+    else
+    {
+        <partial name="_KontoLeiste" model="Model" />
+    }
+</div>
+
+<nav class="ht-tabs" aria-label="Haustechnik">
+    @foreach (var (adresse, name) in new[] { ("/haustechnik", "Übersicht"), ("/haustechnik/verlauf", "Verlauf") })
+    {
+        <a href="@Url.Content("~" + adresse)" aria-current="@(adresse == Model ? "page" : null)">@name</a>
+    }
+</nav>

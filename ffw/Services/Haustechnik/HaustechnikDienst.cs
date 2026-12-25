@@ -43,8 +43,9 @@ public sealed class HaustechnikDienst(
 
     // Betriebsart der Wärmepumpe (Register 1090): 0 aus, 1 heizen, 2 kühlen, 4 Warmwasser, 8 abtauen.
     public const int BetriebsartHeizen = 1;
+    public const int BetriebsartKuehlen = 2;
     public const int BetriebsartWarmwasser = 4;
-    private const int BetriebsartAbtauen = 8;
+    public const int BetriebsartAbtauen = 8;
 
     /// <summary>Die zuletzt über die Seite oder vom Zeitplan gestartete Ladung, auch wenn sie schon fertig ist.</summary>
     public Warmwasserladung? Ladung { get; private set; }

@@ -12,6 +12,7 @@ public static class LokalerZugang
     private static readonly object Merkmal = new();
 
     private static readonly PathString Seite = "/haustechnik";
+    private static readonly PathString Verlauf = "/haustechnik/verlauf";
     private static readonly PathString[] Dateien = ["/css", "/js", "/lib", "/favicon.ico"];
 
     public static bool IstLokal(HttpContext context) => context.Items.ContainsKey(Merkmal);
@@ -44,6 +45,7 @@ public static class LokalerZugang
                 context.Response.Redirect(Seite);
             }
             else if (pfad.Equals(Seite, StringComparison.OrdinalIgnoreCase)
+                     || pfad.Equals(Verlauf, StringComparison.OrdinalIgnoreCase)
                      || Dateien.Any(d => pfad.StartsWithSegments(d))
                      || (pfad.Value!.StartsWith("/ffw.", StringComparison.Ordinal) && pfad.Value.EndsWith(".css", StringComparison.Ordinal)))
             {

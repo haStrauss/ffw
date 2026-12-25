@@ -11,23 +11,7 @@
     <link rel="stylesheet" href="~/css/haustechnik.css" asp-append-version="true" />
 }
 
-<div class="fotos-kopf">
-    <div>
-        @if (!Model.Lokal)
-        {
-            <a class="zurueck" href="~/">&larr; Startseite</a>
-        }
-        <h1>Haustechnik</h1>
-    </div>
-    @if (Model.Lokal)
-    {
-        <span class="text-muted small">Zugang im Heimnetz</span>
-    }
-    else
-    {
-        <partial name="_KontoLeiste" model='"/haustechnik"' />
-    }
-</div>
+<partial name="_HaustechnikKopf" model='"/haustechnik"' />
 
 @if (!string.IsNullOrEmpty(Model.Meldung))
 {

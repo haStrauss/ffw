@@ -1,0 +1,103 @@
+@page "/haustechnik/verlauf"
+@model HaustechnikVerlaufModel
+@{
+    ViewData["Title"] = "Haustechnik – Verlauf";
+    var de = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
+    var summen = Model.Verlauf.Summen;
+    var merklich = TimeSpan.FromMinutes(5);
+}
+
+@section Styles {
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="stylesheet" href="~/css/fotos.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/haustechnik.css" asp-append-version="true" />
+}
+
+<partial name="_HaustechnikKopf" model='"/haustechnik/verlauf"' />
+
+<form method="get" class="ht-tagwahl" id="ht-tagwahl">
+    @if (Model.Tag > Model.Erster)
+    {
+        <a class="btn btn-outline-secondary" href="?tag=@HaustechnikVerlaufModel.Adresse(Model.Tag.AddDays(-1))" aria-label="Vorheriger Tag">&larr;</a>
+    }
+    else
+    {
+        <span class="btn btn-outline-secondary disabled" aria-hidden="true">&larr;</span>
+    }
+    <input class="form-control" type="date" name="tag" aria-label="Tag" required
+           value="@HaustechnikVerlaufModel.Adresse(Model.Tag)" min="@HaustechnikVerlaufModel.Adresse(Model.Erster)" max="@HaustechnikVerlaufModel.Adresse(Model.Heute)" />
+    @if (Model.Tag < Model.Heute)
+    {
+        <a class="btn btn-outline-secondary" href="?tag=@HaustechnikVerlaufModel.Adresse(Model.Tag.AddDays(1))" aria-label="Nächster Tag">&rarr;</a>
+        <a class="btn btn-outline-secondary" href="@Url.Content("~/haustechnik/verlauf")">Heute</a>
+    }
+    else
+    {
+        <span class="btn btn-outline-secondary disabled" aria-hidden="true">&rarr;</span>
+    }
+    <noscript><button type="submit" class="btn btn-outline-secondary">Anzeigen</button></noscript>
+</form>
+
+<h2 class="ht-tag-titel">@Model.Tag.ToString("dddd, d. MMMM yyyy", de)@(Model.Tag == Model.Heute ? " (bis jetzt)" : "")</h2>
+
+@if (Model.Verlauf.IstLeer)
+{
+    <div class="alert alert-info">Für diesen Tag gibt es keine Aufzeichnung.</div>
+}
+else
+{
+    @if (summen.WaermepumpeFehlt >= merklich && (summen.WaermepumpeFehlt - summen.PvFehlt).Duration() < merklich)
+    {
+        <div class="alert alert-warning">An diesem Tag fehlen @HaustechnikVerlaufModel.Dauer(summen.WaermepumpeFehlt) Aufzeichnung. Die Laufzeiten und der Verbrauch sind deshalb zu niedrig.</div>
+    }
+    else
+    {
+        if (summen.WaermepumpeFehlt >= merklich)
+        {
+            <div class="alert alert-warning">Von der Wärmepumpe fehlen @HaustechnikVerlaufModel.Dauer(summen.WaermepumpeFehlt) Aufzeichnung. Die Laufzeiten und ihr Stromverbrauch sind deshalb zu niedrig.</div>
+        }
+        if (summen.PvFehlt >= merklich)
+        {
+            <div class="alert alert-warning">Von der PV-Anlage fehlen @HaustechnikVerlaufModel.Dauer(summen.PvFehlt) Aufzeichnung. Die Strommengen können deshalb zu niedrig sein.</div>
+        }
+    }
+
+    <div class="ht-raster">
+        <section class="ht-kachel">
+            <h2>Laufzeit der Wärmepumpe</h2>
+            <dl class="ht-summen">
+                <div class="ht-summe"><dt>Gesamt</dt><dd>@HaustechnikVerlaufModel.Dauer(summen.Laufzeit)</dd></div>
+                <div><dt>Wärmespeicher</dt><dd>@HaustechnikVerlaufModel.Dauer(summen.Waermespeicher)</dd></div>
+                <div><dt>Warmwasser</dt><dd>@HaustechnikVerlaufModel.Dauer(summen.Warmwasser)</dd></div>
+                <div><dt>Abtauen</dt><dd>@HaustechnikVerlaufModel.Dauer(summen.Abtauen)</dd></div>
+                @if (summen.Kuehlen > TimeSpan.Zero)
+                {
+                    <div><dt>Kühlen</dt><dd>@HaustechnikVerlaufModel.Dauer(summen.Kuehlen)</dd></div>
+                }
+            </dl>
+        </section>
+        <section class="ht-kachel">
+            <h2>Strom</h2>
+            <dl class="ht-summen">
+                <div class="ht-summe"><dt>PV-Erzeugung</dt><dd>@HaustechnikVerlaufModel.Kilowattstunden(summen.PvErzeugung)</dd></div>
+                <div><dt>Aus dem Netz bezogen</dt><dd>@HaustechnikVerlaufModel.Kilowattstunden(summen.Netzbezug)</dd></div>
+                <div><dt>Ins Netz eingespeist</dt><dd>@HaustechnikVerlaufModel.Kilowattstunden(summen.Einspeisung)</dd></div>
+                <div><dt>In die Batterie geladen</dt><dd>@HaustechnikVerlaufModel.Kilowattstunden(summen.BatterieGeladen)</dd></div>
+                <div><dt>Aus der Batterie entnommen</dt><dd>@HaustechnikVerlaufModel.Kilowattstunden(summen.BatterieEntladen)</dd></div>
+                <div class="ht-abgesetzt"><dt>Verbrauch gesamt</dt><dd>@HaustechnikVerlaufModel.Kilowattstunden(summen.Verbrauch)</dd></div>
+                <div><dt>davon Wärmepumpe</dt><dd>@HaustechnikVerlaufModel.Kilowattstunden(summen.VerbrauchWaermepumpe)</dd></div>
+            </dl>
+        </section>
+    </div>
+
+    <section class="ht-kachel ht-diagramme">
+        <h2>Zeitverlauf</h2>
+        @* Die Diagramme zeichnet haustechnik-verlauf.js aus diesen Daten. *@
+        <div id="ht-verlauf" data-verlauf="@Model.Verlauf.DiagrammJson"></div>
+        <noscript><p class="p-3 mb-0">Für die Diagramme muss JavaScript eingeschaltet sein.</p></noscript>
+    </section>
+}
+
+@section Scripts {
+    <script src="~/js/haustechnik-verlauf.js" asp-append-version="true"></script>
+}
