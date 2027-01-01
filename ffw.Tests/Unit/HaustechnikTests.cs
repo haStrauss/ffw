@@ -1,3 +1,4 @@
+using ffw.Pages;
 using ffw.Services.Haustechnik;
 
 namespace ffw.Tests.Unit;
@@ -38,6 +39,14 @@ public class HaustechnikTests
 
         Assert.Equal("-1,5", HaustechnikDienst.Formatieren(register, [unchecked((ushort)-15)]));
     }
+
+    [Theory]
+    [InlineData(-1850.0, "↑ 1850 W", "lädt")]
+    [InlineData(640.0, "↓ 640 W", "entlädt")]
+    [InlineData(0.0, "0 W", "")]
+    [InlineData(null, "–", "")]
+    public void Batteriefluss_zeigt_Richtung_und_Leistung(double? leistung, string text, string richtung)
+        => Assert.Equal((text, richtung), HaustechnikModel.Batteriefluss(leistung));
 
     [Theory]
     [InlineData(32.2, 37, true)]
