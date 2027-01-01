@@ -113,8 +113,14 @@
     fill: var(--ffw-rot);
 }
 
-.ht-fluss .ht-einspeisung {
+.ht-fluss .ht-einspeisung,
+.ht-fluss .ht-batterie-laedt {
     fill: #1b7a3d;
+}
+
+/* Wie die Entnahme im Verlauf */
+.ht-fluss .ht-batterie-entlaedt {
+    fill: #6a4ce2;
 }
 
 .ht-leitung {

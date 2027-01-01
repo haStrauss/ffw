@@ -5,6 +5,8 @@
     var einspeisung = netz < 0;
     var netzKlasse = einspeisung ? "ht-einspeisung" : "ht-bezug";
     var netzText = (einspeisung ? "← " : "→ ") + Model.Watt(netz is { } n ? Math.Abs(n) : null);
+    var (batterieText, batterieRichtung) = HaustechnikModel.Batteriefluss(Model.Zahl("batterie-leistung"));
+    var batterieKlasse = batterieRichtung switch { "lädt" => "ht-batterie-laedt", "entlädt" => "ht-batterie-entlaedt", _ => null };
     var fuellung = Math.Clamp(Model.Zahl("batterie") ?? 0, 0, 100) / 100 * 32;
     var ladungHoehe = fuellung.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
     var ladungOben = (18 - fuellung).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
@@ -67,7 +69,7 @@
 
     <section class="ht-kachel ht-breit">
         <h2>Photovoltaik</h2>
-        <svg class="ht-fluss" viewBox="0 0 484 330" role="img" aria-label="Energiefluss: PV @Model.Watt(Model.Zahl("pv")), Netz @(einspeisung ? "Einspeisung" : "Bezug") @Model.Watt(netz is { } b ? Math.Abs(b) : null), Haus @Model.Watt(Model.Hausverbrauch), Wärmepumpe @Model.Watt(Model.Zahl("wp-leistung")), Batterie @Model.Prozent("batterie")">
+        <svg class="ht-fluss" viewBox="0 0 484 330" role="img" aria-label="Energiefluss: PV @Model.Watt(Model.Zahl("pv")), Netz @(einspeisung ? "Einspeisung" : "Bezug") @Model.Watt(netz is { } b ? Math.Abs(b) : null), Haus @Model.Watt(Model.Hausverbrauch), Wärmepumpe @Model.Watt(Model.Zahl("wp-leistung")), Batterie @Model.Prozent("batterie") @batterieRichtung @batterieText">
             <path class="ht-leitung" d="M78 160H402M150 84V160M322 84V160M240 160V264Q240 270 246 270H402" />
 
             <!-- Photovoltaik: Die Sonne ist nur farbig, wenn die Anlage Strom liefert. -->
@@ -94,6 +96,8 @@
             </g>
             <text class="ht-wert" x="366" y="48">@Model.Prozent("batterie")</text>
             <text class="ht-bezeichnung" x="366" y="67">Batterie</text>
+            <text class="ht-wert @batterieKlasse" x="334" y="112">@batterieText</text>
+            <text class="ht-bezeichnung" x="334" y="131">@batterieRichtung</text>
 
             <!-- Netz -->
             <g transform="translate(44 160)">

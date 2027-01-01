@@ -100,6 +100,17 @@ public class HaustechnikModel(
 
     public string Watt(double? wert) => Text(wert, "0", "W");
 
+    /// <summary>
+    /// Beschriftung der Leitung zwischen Batterie und Haus. Positive Leistung heißt Entladen, negative Laden, der Pfeil zeigt
+    /// in der Grafik von der Batterie weg (↓) oder zu ihr hin (↑). Die Richtung ist leer, wenn gerade nichts fließt.
+    /// </summary>
+    public static (string Text, string Richtung) Batteriefluss(double? leistung) => leistung switch
+    {
+        < 0 => ("↑ " + Text(-leistung, "0", "W"), "lädt"),
+        > 0 => ("↓ " + Text(leistung, "0", "W"), "entlädt"),
+        _ => (Text(leistung, "0", "W"), "")
+    };
+
     public string Grad(string schluessel) => Text(Zahl(schluessel), "0", "°C");
 
     public string Prozent(string schluessel) => Text(Zahl(schluessel), "0", "%");
