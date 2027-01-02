@@ -36,18 +36,7 @@ public class HaustechnikVerlaufModel(AppDbContext db, SignInManager<IdentityUser
         Tag = DateOnly.TryParseExact(tag, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var gewaehlt) ? gewaehlt : Heute;
         Tag = Tag > Heute ? Heute : Tag < Erster ? Erster : Tag;
 
-        var (von, bis) = Tagesverlauf.Grenzen(Tag);
-        var messungen = await db.HaustechnikMessungen.AsNoTracking()
-            .Where(m => m.Zeit >= von && m.Zeit < bis)
-            .OrderBy(m => m.Zeit)
-            .ToListAsync(ct);
-
-        // Für die Zählerstände um Mitternacht. Über eine Lücke von mehr als einer Woche wird nichts verteilt.
-        var mitZaehler = db.HaustechnikMessungen.AsNoTracking().Where(m => m.ZaehlerPv > 0);
-        var (fruehestens, spaetestens) = (von.AddDays(-7), bis.AddDays(7));
-        var davor = await mitZaehler.Where(m => m.Zeit < von && m.Zeit >= fruehestens).OrderByDescending(m => m.Zeit).FirstOrDefaultAsync(ct);
-        var danach = await mitZaehler.Where(m => m.Zeit >= bis && m.Zeit < spaetestens).OrderBy(m => m.Zeit).FirstOrDefaultAsync(ct);
-        Verlauf = new(Tag, messungen, jetzt, davor, danach);
+        Verlauf = await Tagesverlauf.LadenAsync(db, Tag, jetzt, ct);
     }
 
     public async Task<IActionResult> OnPostLogoutAsync()

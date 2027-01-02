@@ -1,5 +1,6 @@
 using System.Text.Json;
 using ffw.Data;
+using Microsoft.EntityFrameworkCore;
 
 namespace ffw.Services.Haustechnik;
 
@@ -22,6 +23,10 @@ public sealed record Tagessummen
     public double? BatterieEntladen { get; init; }
     public double? Verbrauch { get; init; }
     public double? VerbrauchWaermepumpe { get; init; }
+
+    /// <summary>Verbrauch ohne Wärmepumpe.</summary>
+    public double? VerbrauchHaus
+        => Verbrauch is { } gesamt && VerbrauchWaermepumpe is { } waermepumpe ? Math.Max(0, gesamt - waermepumpe) : null;
 
     /// <summary>So lange fehlen Werte der Wärmepumpe. Die Laufzeiten sind dann zu niedrig.</summary>
     public TimeSpan WaermepumpeFehlt { get; init; }
@@ -80,6 +85,23 @@ public sealed class Tagesverlauf
             WaermepumpeFehlt = Fehlend(vergangen, m => m.Betriebsart is not null),
             PvFehlt = Fehlend(vergangen, m => m.Verbrauch is not null)
         };
+    }
+
+    /// <summary>Wertet die aufgezeichneten Messungen eines Tages aus der Datenbank aus.</summary>
+    public static async Task<Tagesverlauf> LadenAsync(AppDbContext db, DateOnly tag, DateTimeOffset jetzt, CancellationToken ct)
+    {
+        var (von, bis) = Grenzen(tag);
+        var messungen = await db.HaustechnikMessungen.AsNoTracking()
+            .Where(m => m.Zeit >= von && m.Zeit < bis)
+            .OrderBy(m => m.Zeit)
+            .ToListAsync(ct);
+
+        // Für die Zählerstände um Mitternacht. Über eine Lücke von mehr als einer Woche wird nichts verteilt.
+        var mitZaehler = db.HaustechnikMessungen.AsNoTracking().Where(m => m.ZaehlerPv > 0);
+        var (fruehestens, spaetestens) = (von.AddDays(-7), bis.AddDays(7));
+        var davor = await mitZaehler.Where(m => m.Zeit < von && m.Zeit >= fruehestens).OrderByDescending(m => m.Zeit).FirstOrDefaultAsync(ct);
+        var danach = await mitZaehler.Where(m => m.Zeit >= bis && m.Zeit < spaetestens).OrderBy(m => m.Zeit).FirstOrDefaultAsync(ct);
+        return new(tag, messungen, jetzt, davor, danach);
     }
 
     public Tagessummen Summen { get; }

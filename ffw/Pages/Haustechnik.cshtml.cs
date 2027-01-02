@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Globalization;
 using System.Net.Sockets;
 using System.Text.Json;
+using ffw.Data;
 using ffw.Services.Haustechnik;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -13,11 +14,14 @@ namespace ffw.Pages;
 
 [Authorize(HaustechnikZugriff.Policy)]
 public class HaustechnikModel(
-    HaustechnikDienst dienst, WarmwasserplanDienst zeitplan, SignInManager<IdentityUser> signInManager,
+    HaustechnikDienst dienst, WarmwasserplanDienst zeitplan, AppDbContext db, SignInManager<IdentityUser> signInManager,
     ILogger<HaustechnikModel> logger) : PageModel
 {
     public Geraetestand Waermepumpe { get; private set; } = new([], null);
     public Geraetestand Pv { get; private set; } = new([], null);
+
+    /// <summary>Strommengen von heute für die Hinweise an den Symbolen, dieselben wie im Verlauf. Ohne Datenbank leer.</summary>
+    public Tagessummen Heute { get; private set; } = new();
 
     /// <summary>
     /// Aufruf ohne Anmeldung aus dem Heimnetz: ohne Konto und ohne Links zu den anderen Seiten. Nur hier lassen sich
@@ -122,6 +126,16 @@ public class HaustechnikModel(
     {
         Waermepumpe = await dienst.WaermepumpeAsync(ct);
         Pv = await dienst.PvAsync(ct);
+        try
+        {
+            var jetzt = DateTimeOffset.UtcNow;
+            Heute = (await Tagesverlauf.LadenAsync(db, DateOnly.FromDateTime(Warmwasserplan.Ortszeit(jetzt)), jetzt, ct)).Summen;
+        }
+        catch (Exception ex) when (ex is DbException or InvalidOperationException)
+        {
+            // Die aktuellen Werte und die Steuerung kommen ohne Datenbank aus.
+            logger.LogError(ex, "Die Strommengen von heute konnten nicht geladen werden.");
+        }
     }
 
     public Task<IActionResult> OnPostStartAsync()

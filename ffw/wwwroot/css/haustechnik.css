@@ -87,12 +87,107 @@
     font-variant-numeric: tabular-nums;
 }
 
+/* Die Hinweise an den Symbolen dürfen über den Rand der Kachel hinausragen. */
+.ht-offen {
+    overflow: visible;
+}
+
+.ht-offen h2 {
+    border-radius: .45rem .45rem 0 0;
+}
+
+.ht-fluss-rahmen {
+    position: relative;
+    width: calc(100% - 1.5rem);
+    max-width: 42.5rem;
+    margin: .75rem auto;
+}
+
 .ht-fluss {
     display: block;
     width: 100%;
-    max-width: 44rem;
-    margin: 0 auto;
-    padding: .75rem;
+}
+
+/* Unsichtbare Knöpfe über den Symbolen. --x und --y sind deren Mittelpunkte in der Zeichnung (484 x 312). */
+.ht-symbol {
+    position: absolute;
+    left: calc(var(--x) / 484 * 100%);
+    top: calc(var(--y) / 312 * 100%);
+    width: calc(70 / 484 * 100%);
+    aspect-ratio: 1;
+    padding: 0;
+    background: none;
+    border: 0;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    cursor: help;
+}
+
+.ht-symbol-pv { --x: 150; --y: 50; }
+.ht-symbol-batterie { --x: 322; --y: 50; }
+.ht-symbol-netz { --x: 44; --y: 160; }
+.ht-symbol-haus { --x: 436; --y: 160; }
+.ht-symbol-wp { --x: 436; --y: 270; }
+
+.ht-blase {
+    position: absolute;
+    bottom: calc(100% + .4rem);
+    left: 50%;
+    z-index: 5;
+    visibility: hidden;
+    padding: .45rem .7rem;
+    font-size: .9rem;
+    line-height: 1.4;
+    text-align: left;
+    white-space: nowrap;
+    color: var(--ffw-dunkel);
+    background: #fff;
+    border: 1px solid #adb5bd;
+    border-radius: .4rem;
+    box-shadow: 0 .25rem .75rem rgba(0, 0, 0, .3);
+    transform: translateX(-50%);
+}
+
+.ht-symbol:hover .ht-blase,
+.ht-symbol:focus-visible .ht-blase {
+    visibility: visible;
+}
+
+/* Am Handy bleibt der Hinweis nach dem Antippen auch beim Aktualisieren der Werte stehen. */
+@media (hover: none) {
+    .ht-symbol:focus .ht-blase {
+        visibility: visible;
+    }
+}
+
+.ht-blase strong {
+    display: block;
+}
+
+.ht-blase span {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.ht-blase b {
+    font-variant-numeric: tabular-nums;
+}
+
+/* Die unteren Symbole zeigen den Hinweis darunter, damit die aktuellen Werte lesbar bleiben, und am Rand nach innen. */
+.ht-symbol-netz .ht-blase,
+.ht-symbol-haus .ht-blase,
+.ht-symbol-wp .ht-blase {
+    top: calc(100% + .4rem);
+    bottom: auto;
+    left: 0;
+    transform: none;
+}
+
+.ht-symbol-haus .ht-blase,
+.ht-symbol-wp .ht-blase {
+    right: 0;
+    left: auto;
 }
 
 .ht-fluss text {
