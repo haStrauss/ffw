@@ -1,5 +1,6 @@
 using System.Net;
 using ffw.Data;
+using ffw.Services.Haustechnik;
 using static ffw.Tests.WaermepumpeAttrappe;
 
 namespace ffw.Tests.Integration;
@@ -25,6 +26,25 @@ public class HaustechnikSeiteTests(AnwendungFixture app)
         {
             app.Waermepumpe.WarmwasserSetzen(32);
         }
+    }
+
+    [Fact]
+    public async Task Hinweise_an_den_Symbolen_zeigen_die_Strommengen_von_heute()
+    {
+        var beginn = Tagesverlauf.Grenzen(DateOnly.FromDateTime(Warmwasserplan.Ortszeit(DateTimeOffset.UtcNow))).Beginn;
+        await app.DatenbankAsync(db =>
+        {
+            db.HaustechnikMessungen.AddRange(
+                new HaustechnikMessung { Zeit = beginn, ZaehlerPv = 100, ZaehlerBatterieGeladen = 50 },
+                new HaustechnikMessung { Zeit = beginn.AddSeconds(1), ZaehlerPv = 112.3, ZaehlerBatterieGeladen = 54.5 });
+            return db.SaveChangesAsync();
+        });
+
+        var text = await AnwendungFixture.SeitentextAsync(await ClientAsync(), Seite);
+
+        Assert.Contains("aria-label=\"PV-Anlage\"", text);
+        Assert.Contains("<span>Heute erzeugt <b>12,3 kWh</b></span>", text);
+        Assert.Contains("<span>Heute geladen <b>4,5 kWh</b></span>", text);
     }
 
     [Fact]

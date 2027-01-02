@@ -114,6 +114,15 @@ public class TagesverlaufTests
         Assert.Null(verlauf.Summen.PvErzeugung);
     }
 
+    [Fact]
+    public void Verbrauch_des_Hauses_ist_ohne_Waermepumpe()
+    {
+        var verlauf = new Tagesverlauf(Tag, [.. Messungen(0, 24, (m, _) => (m.Verbrauch, m.WaermepumpeLeistung) = (1500, 1000))], Danach);
+
+        Assert.Equal(12, verlauf.Summen.VerbrauchHaus!.Value, 3);
+        Assert.Null(new Tagessummen { Verbrauch = 5 }.VerbrauchHaus);
+    }
+
     [Theory]
     [InlineData("2026-01-20", 24)]
     [InlineData("2026-03-29", 23)]

@@ -7,6 +7,17 @@
     var netzText = (einspeisung ? "← " : "→ ") + Model.Watt(netz is { } n ? Math.Abs(n) : null);
     var (batterieText, batterieRichtung) = HaustechnikModel.Batteriefluss(Model.Zahl("batterie-leistung"));
     var batterieKlasse = batterieRichtung switch { "lädt" => "ht-batterie-laedt", "entlädt" => "ht-batterie-entlaedt", _ => null };
+
+    // Die Symbole sind nicht beschriftet. Name und Strommengen von heute erscheinen, wenn man mit der Maus darauf zeigt,
+    // sie antippt oder mit der Tastatur ansteuert. Die Kennung legt in haustechnik.css auch die Lage fest.
+    var symbole = new (string Kennung, string Name, (string Text, double? Energie)[] Werte)[]
+    {
+        ("pv", "PV-Anlage", [("Heute erzeugt", Model.Heute.PvErzeugung)]),
+        ("batterie", "Batterie", [("Heute geladen", Model.Heute.BatterieGeladen), ("Heute entladen", Model.Heute.BatterieEntladen)]),
+        ("netz", "Netz", [("Heute bezogen", Model.Heute.Netzbezug), ("Heute eingespeist", Model.Heute.Einspeisung)]),
+        ("haus", "Haus", [("Heute verbraucht", Model.Heute.VerbrauchHaus)]),
+        ("wp", "Wärmepumpe", [("Heute verbraucht", Model.Heute.VerbrauchWaermepumpe)])
+    };
     var fuellung = Math.Clamp(Model.Zahl("batterie") ?? 0, 0, 100) / 100 * 32;
     var ladungHoehe = fuellung.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
     var ladungOben = (18 - fuellung).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
@@ -67,9 +78,10 @@
         </div>
     </section>
 
-    <section class="ht-kachel ht-breit">
+    <section class="ht-kachel ht-breit ht-offen">
         <h2>Photovoltaik</h2>
-        <svg class="ht-fluss" viewBox="0 0 484 330" role="img" aria-label="Energiefluss: PV @Model.Watt(Model.Zahl("pv")), Netz @(einspeisung ? "Einspeisung" : "Bezug") @Model.Watt(netz is { } b ? Math.Abs(b) : null), Haus @Model.Watt(Model.Hausverbrauch), Wärmepumpe @Model.Watt(Model.Zahl("wp-leistung")), Batterie @Model.Prozent("batterie") @batterieRichtung @batterieText">
+        <div class="ht-fluss-rahmen">
+        <svg class="ht-fluss" viewBox="0 0 484 312" role="img" aria-label="Energiefluss: PV @Model.Watt(Model.Zahl("pv")), Netz @(einspeisung ? "Einspeisung" : "Bezug") @Model.Watt(netz is { } b ? Math.Abs(b) : null), Haus @Model.Watt(Model.Hausverbrauch), Wärmepumpe @Model.Watt(Model.Zahl("wp-leistung")), Batterie @Model.Prozent("batterie") @batterieRichtung @batterieText">
             <path class="ht-leitung" d="M78 160H402M150 84V160M322 84V160M240 160V264Q240 270 246 270H402" />
 
             <!-- Photovoltaik: Die Sonne ist nur farbig, wenn die Anlage Strom liefert. -->
@@ -83,8 +95,7 @@
                 <path class="ht-panel" d="M-15 -8H9L16 14H-22Z" />
                 <path class="ht-panel-linien" d="M-18.5 3H12.5M-7 -8L-9.3 14M1 -8L3.3 14" />
             </g>
-            <text class="ht-wert" x="194" y="48">@Model.Watt(Model.Zahl("pv"))</text>
-            <text class="ht-bezeichnung" x="194" y="67">PV-Anlage</text>
+            <text class="ht-wert" x="194" y="56">@Model.Watt(Model.Zahl("pv"))</text>
 
             <!-- Batterie -->
             <g transform="translate(322 50)">
@@ -94,8 +105,7 @@
                 <rect class="ht-ladung" x="-8" y="@ladungOben" width="16" height="@ladungHoehe" rx="1.5" />
                 <path class="ht-blitz" d="M2 -9L-5 4H0L-2 13L5 0H0Z" />
             </g>
-            <text class="ht-wert" x="366" y="48">@Model.Prozent("batterie")</text>
-            <text class="ht-bezeichnung" x="366" y="67">Batterie</text>
+            <text class="ht-wert" x="366" y="56">@Model.Prozent("batterie")</text>
             <text class="ht-wert @batterieKlasse" x="334" y="112">@batterieText</text>
             <text class="ht-bezeichnung" x="334" y="131">@batterieRichtung</text>
 
@@ -105,7 +115,6 @@
                 <path class="ht-mast" d="M-3 -21L-10 21M3 -21L10 21M-3 -21H3M-15 -12H15M-19 -3H19M-15 -12L-4 -16M15 -12L4 -16M-19 -3L-5 -7M19 -3L5 -7M-6 -3L8 9M6 -3L-8 9M-8 9L10 21M8 9L-10 21" />
                 <path class="ht-isolator" d="M-14 -11V-8M14 -11V-8M-18 -2V1M18 -2V1" />
             </g>
-            <text class="ht-bezeichnung" x="44" y="212" text-anchor="middle">Netz</text>
             <text class="ht-wert @netzKlasse" x="86" y="183">@netzText</text>
 
             <!-- Haus -->
@@ -117,7 +126,6 @@
                 <path class="ht-dunkel" d="M-9 18V5H-1V18Z" />
                 <rect class="ht-fenster" x="3" y="4" width="8" height="8" rx="1" />
             </g>
-            <text class="ht-bezeichnung" x="436" y="212" text-anchor="middle">Haus</text>
             <text class="ht-wert" x="394" y="183" text-anchor="end">→ @Model.Watt(Model.Hausverbrauch)</text>
 
             <!-- Wärmepumpe: Der Ventilator dreht sich, wenn sie läuft. -->
@@ -137,8 +145,20 @@
                 <path class="ht-lamellen" d="M11 -9H18M11 -4H18M11 1H18" />
                 <circle class="ht-lampe" cx="14.5" cy="9" r="2" />
             </g>
-            <text class="ht-bezeichnung" x="436" y="322" text-anchor="middle">Wärmepumpe</text>
             <text class="ht-wert" x="394" y="293" text-anchor="end">→ @Model.Watt(Model.Zahl("wp-leistung"))</text>
         </svg>
+        @foreach (var (kennung, name, werte) in symbole)
+        {
+            <button type="button" class="ht-symbol ht-symbol-@kennung" id="ht-symbol-@kennung" aria-label="@name" aria-describedby="ht-blase-@kennung">
+                <span class="ht-blase" id="ht-blase-@kennung" role="tooltip">
+                    <strong>@name</strong>
+                    @foreach (var (text, energie) in werte)
+                    {
+                        <span>@text <b>@HaustechnikVerlaufModel.Kilowattstunden(energie)</b></span>
+                    }
+                </span>
+            </button>
+        }
+        </div>
     </section>
 </div>
